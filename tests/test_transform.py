@@ -150,6 +150,19 @@ class TestListSteps:
     def test_max_handles_numbers_inside_text(self):
         assert apply_step(["page 2", "page 30"], "max") == "30"
 
+    def test_count_measures_the_list(self):
+        # The case it exists for: a pager whose options all carry the same value, so the page
+        # total is how many there are rather than what any one of them says.
+        assert apply_step(["1", "1", "1", "1"], "count") == "4"
+
+    def test_count_of_nothing_is_zero(self):
+        assert apply_step([], "count") == "0"
+
+    def test_count_treats_a_lone_value_as_one(self):
+        # Every scalar step in this registry maps over a list, so a single match arriving
+        # unwrapped must not read as an empty one.
+        assert apply_step("only", "count") == "1"
+
     def test_lines_to_html_wraps_each_entry(self):
         assert apply_step(["one", "two"], "lines_to_html") == "<p>one</p><p>two</p>"
 

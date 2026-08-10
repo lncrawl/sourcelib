@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.8] - 2026-08-10
+
+### Added
+
+- `count`, a list step giving how many entries arrived. For the pager that reports its length by how many options it has rather than by what any of them says: several themes render one `<option>` per page and give every one the same `value`, leaving the page total in the count and nowhere else. Such a stage had to fall back to `while`, which walks speculatively; on one host the same novel took over ten minutes that way and twenty-one seconds with `last`.
+
 ## [0.1.7] - 2026-08-06
 
 ### Added
@@ -122,6 +128,7 @@ First release. Implements [RFC-0001](docs/0001-source-definition.md) at `spec: 1
 - IDNA2008 is required, not the standard library's codec.
 - Fetching is an extra. A base install validates, resolves and transforms with no HTTP stack.
 
+[0.1.8]: https://github.com/lncrawl/sourcelib/compare/v0.1.7...v0.1.8
 [0.1.7]: https://github.com/lncrawl/sourcelib/compare/v0.1.6...v0.1.7
 [0.1.6]: https://github.com/lncrawl/sourcelib/compare/v0.1.5...v0.1.6
 [0.1.5]: https://github.com/lncrawl/sourcelib/compare/v0.1.4...v0.1.5

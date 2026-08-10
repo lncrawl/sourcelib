@@ -528,6 +528,20 @@ def _min(values: Any) -> str:
     return min(numbers, key=float) if numbers else ""
 
 
+def _count(values: Any) -> str:
+    """How many entries arrived, as text.
+
+    For the pager that reports its length by how many options it has rather than by what any of
+    them says. Several themes render one `<option>` per page and give every one the same `value`,
+    so the number of pages is in the count and nowhere else, and a stage that cannot read it has
+    to fall back to `while`, walking speculatively where `last` would fetch at full width.
+
+    Text rather than a number because every step in this registry hands on text, and `last`
+    parses what it is given.
+    """
+    return str(len(_as_list(values)))
+
+
 def _lines_to_html(values: Any, tag: Any = "p", attr: Any = None) -> str:
     name = str(tag)
     out = []
@@ -588,6 +602,7 @@ REGISTRY: Dict[str, StepSpec] = dict(
         _entry("join", LIST, TEXT, _join),
         _entry("max", LIST, TEXT, _max),
         _entry("min", LIST, TEXT, _min),
+        _entry("count", LIST, TEXT, _count),
         _entry("lines_to_html", LIST, HTML, _lines_to_html),
     ]
 )
