@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "lncrawl-sourcelib"
-version = "0.1.8"
+version = "0.1.9"
 description = "Interpreter for declarative light-novel source definitions, as defined by RFC-0001."
 readme = "README.md"
 license = { file = "LICENSE" }
@@ -44,7 +44,7 @@ dependencies = [
 [project.optional-dependencies]
 # Fetching is an extra so that validating specs stays a light install. The definitions
 # repository's CI and anyone only writing YAML should not need a TLS impersonation stack.
-fetch = ["lncrawl-scraper>=1.7"]
+fetch = ["lncrawl-scraper>=1.8"]
 
 [project.scripts]
 sourcelib = "sourcelib.cli:main"
