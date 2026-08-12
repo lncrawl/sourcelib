@@ -8,10 +8,11 @@ import json
 
 import pytest
 
-from sourcelib.fetch import RecordedFetcher
 from sourcelib.models import Chapter, Novel
+from sourcelib.net.wrappers import MappingFetcher
 from sourcelib.spec.lines import line_map, locate
-from sourcelib.trial import _sample, format_trial, run_search_trial, run_trial
+from sourcelib.tools.render import format_trial
+from sourcelib.tools.trial import _sample, run_search_trial, run_trial
 
 SPEC_YAML = """spec: 1
 base_url: https://e.test/
@@ -61,7 +62,7 @@ def repo(tmp_path):
 def site():
     pages = {"https://e.test/novel/x": NOVEL}
     pages.update({f"https://e.test/c/{n}": BODY for n in range(1, 6)})
-    return RecordedFetcher(pages)
+    return MappingFetcher(pages)
 
 
 def run(repo, site, **kwargs):
@@ -133,7 +134,7 @@ class TestChapterSampling:
         import re
 
         short = re.sub(r'<li><a href="/c/[2-5]">Ch [2-5]</a></li>\s*', "", NOVEL)
-        site = RecordedFetcher({"https://e.test/novel/x": short, "https://e.test/c/1": BODY})
+        site = MappingFetcher({"https://e.test/novel/x": short, "https://e.test/c/1": BODY})
         trial = run(repo, site)
         assert trial.chapters == 1
         assert len(trial.sampled) == 1
@@ -174,7 +175,7 @@ class TestSearch:
     def site(self):
         pages = {"https://e.test/novel/x": NOVEL, "https://e.test/find?q=reborn": self.RESULTS}
         pages.update({f"https://e.test/c/{n}": BODY for n in range(1, 6)})
-        return RecordedFetcher(pages)
+        return MappingFetcher(pages)
 
     def search(self, repo, site, query="reborn"):
         return run_search_trial(repo / "specs" / "e.test.yaml", query, site, repo)
@@ -188,7 +189,7 @@ class TestSearch:
     def test_a_search_that_answers_nothing_fails_the_trial(self, searchable):
         empty = {"https://e.test/novel/x": NOVEL, "https://e.test/find?q=reborn": "{}"}
         empty.update({f"https://e.test/c/{n}": BODY for n in range(1, 6)})
-        trial = self.search(searchable, RecordedFetcher(empty))
+        trial = self.search(searchable, MappingFetcher(empty))
         assert trial.ok is False
         assert next(f for f in trial.findings if f.field == "search.items").ok is False
 
@@ -246,7 +247,7 @@ class TestFailure:
         assert trial.ok is False and "Extra inputs" in (trial.error or "")
 
     def test_an_unreachable_page_is_reported_not_raised(self, repo):
-        trial = run(repo, RecordedFetcher({}))
+        trial = run(repo, MappingFetcher({}))
         assert trial.ok is False and trial.error
 
 

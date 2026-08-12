@@ -4,7 +4,7 @@ import threading
 
 import pytest
 
-from sourcelib.hooks import Context, HookError, HookRegistry, State, function_name
+from sourcelib.engine.hooks import Context, HookError, HookRegistry, State, function_name
 
 SITE_HOOK = '''
 """Hooks for one host, grouped so they share their setup."""

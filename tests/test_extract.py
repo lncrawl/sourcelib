@@ -2,7 +2,8 @@
 
 import pytest
 
-from sourcelib.spec.extract import Document, ExtractError, default_pipe, extract, read_json_path
+from sourcelib.core.document import Document
+from sourcelib.extract import ExtractError, default_pipe, extract, read_json_path
 from sourcelib.spec.model import Extractor
 
 PAGE = """
@@ -233,10 +234,10 @@ class TestDefaultPipes:
         # Found by the first live run: this was a hand-written list holding 5 of the 11 steps
         # that take a node, so a pipe beginning with one of the other 6 had its element
         # flattened to a string first and the step raised. Derived from the registry now.
-        from sourcelib.spec.extract import _NODE_STEPS
-        from sourcelib.transform import REGISTRY
+        from sourcelib.core.transform import REGISTRY
+        from sourcelib.extract import _NODE_STEPS
 
-        assert _NODE_STEPS == {n for n, s in REGISTRY.items() if s.takes == "node"}
+        assert {n for n, s in REGISTRY.items() if s.takes == "node"} == _NODE_STEPS
         # The six the hand-written list had left out, named rather than counted: a count needs
         # editing whenever a node step is added, and says nothing about this rule either way.
         assert {
@@ -290,7 +291,7 @@ class TestDefaultPipes:
 
     def test_an_explicit_attr_text_still_wins(self, page):
         # Asking for text and then running a node step is a type error, reported under 6.1.
-        from sourcelib.transform import StepError
+        from sourcelib.core.transform import StepError
 
         with pytest.raises(StepError, match="expected a node"):
             read(page, css="div.summary", attr="text", pipe=["paragraphs"])

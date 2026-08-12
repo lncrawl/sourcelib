@@ -1,6 +1,11 @@
-"""The source definition model and its schema."""
+"""The format itself: what a source definition is, and what makes one valid.
+
+Reads documents, produces models. Nothing here fetches or interprets.
+"""
 
 from sourcelib.spec.model import (
+    SESSION_HOOK_POINTS,
+    STAGE_FIELDS,
     ChapterStage,
     Extractor,
     ItemList,
@@ -15,6 +20,8 @@ from sourcelib.spec.model import (
 )
 
 __all__ = [
+    "SESSION_HOOK_POINTS",
+    "STAGE_FIELDS",
     "ChapterStage",
     "Extractor",
     "ItemList",

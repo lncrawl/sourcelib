@@ -18,7 +18,7 @@ than dropped.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 __all__ = ["Chapter", "Novel", "SearchResult", "Volume"]
 
@@ -30,7 +30,7 @@ class SearchResult:
     title: str
     url: str
     info: str = ""
-    extras: Dict[str, Any] = field(default_factory=dict)
+    extras: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass
@@ -40,15 +40,15 @@ class Chapter:
     id: int
     url: str = ""
     title: str = ""
-    volume: Optional[int] = None
-    body: Optional[str] = None
-    images: Dict[str, str] = field(default_factory=dict)
+    volume: int | None = None
+    body: str | None = None
+    images: dict[str, str] = field(default_factory=dict)
     success: bool = False
     #: Keys the table of contents carried beyond the named fields, readable as
     #: ``{chapter.<key>}`` when building this chapter's own request.
-    extras: Dict[str, Any] = field(default_factory=dict)
+    extras: dict[str, Any] = field(default_factory=dict)
 
-    def context(self) -> Dict[str, Any]:
+    def context(self) -> dict[str, Any]:
         """What ``{chapter.*}`` resolves against."""
         return {
             "id": self.id,
@@ -65,7 +65,7 @@ class Volume:
 
     id: int
     title: str = ""
-    extras: Dict[str, Any] = field(default_factory=dict)
+    extras: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass
@@ -75,15 +75,15 @@ class Novel:
     url: str
     title: str = ""
     cover_url: str = ""
-    authors: List[str] = field(default_factory=list)
+    authors: list[str] = field(default_factory=list)
     synopsis: str = ""
-    tags: List[str] = field(default_factory=list)
-    language: Optional[str] = None
-    is_manga: Optional[bool] = None
-    is_mtl: Optional[bool] = None
-    volumes: List[Volume] = field(default_factory=list)
-    chapters: List[Chapter] = field(default_factory=list)
-    extras: Dict[str, Any] = field(default_factory=dict)
+    tags: list[str] = field(default_factory=list)
+    language: str | None = None
+    is_manga: bool | None = None
+    is_mtl: bool | None = None
+    volumes: list[Volume] = field(default_factory=list)
+    chapters: list[Chapter] = field(default_factory=list)
+    extras: dict[str, Any] = field(default_factory=dict)
 
     @property
     def author(self) -> str:

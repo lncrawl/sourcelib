@@ -76,11 +76,11 @@ live at once.
 
 ## Adding a transform step
 
-In `transform.py`, the lowest layer: it imports nothing of ours, so a step cannot reach the model.
+In `core/transform.py`, the lowest layer: it imports nothing of ours, so a step cannot reach the model.
 
 - **Declare what it consumes and produces.** The registry entry is what lets a pipe whose types do not
   connect, or one naming a step that does not exist, be rejected at load time rather than mid-crawl.
-  `_check_pipes` in `spec/checks.py` is what calls the registry; `validate_pipe` sat exported, tested
+  `_check_pipes` in `spec/validate.py` is what calls the registry; `validate_pipe` sat exported, tested
   and uncalled for four releases, so a misspelled step passed validation and raised per chapter.
 - **Decide whether it is a filter or a cleanup, and get it right.** A filter yields nothing when it
   does not match; a cleanup yields its input unchanged. Backwards, a step deletes rows while the crawl

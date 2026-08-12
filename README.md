@@ -26,31 +26,35 @@ CI and anyone only writing YAML should not have to install a TLS impersonation l
 Offline, on a checkout of the definitions repository:
 
 ```bash
-sourcelib check                          # resolve and validate every document
-sourcelib check --fixtures               # replay recorded pages
-sourcelib resolve specs/example.com.yaml # what a spec actually says once merged
-sourcelib schema -o schema.json          # the JSON Schema editors read
+sourcelib spec check                          # resolve and validate every document
+sourcelib spec resolve specs/example.com.yaml # what a spec actually says once merged
+sourcelib spec schema -o schema.json          # the JSON Schema editors read
+sourcelib run replay                          # replay recorded pages
 ```
 
 Against a live site, which is what the `fetch` extra is for:
 
 ```bash
-sourcelib explain <url>                              # a structural digest, for writing a spec
-sourcelib try specs/example.com.yaml <novel-url>     # run one spec, field by field
-sourcelib record specs/example.com.yaml <novel-url>  # save the pages as a fixture
+sourcelib explain <url>                                  # a structural digest, for writing a spec
+sourcelib run try specs/example.com.yaml <novel-url>     # run one spec, field by field
+sourcelib run search specs/example.com.yaml "<query>"    # the only thing that tests a search stage
+sourcelib run record specs/example.com.yaml <novel-url>  # save the pages as a fixture
 ```
 
-`try` reports each field and exits non-zero on a failure, so an agent loop needs no output
+`run try` reports each field and exits non-zero on a failure, so an agent loop needs no output
 parsing. `--json` emits the same thing structurally.
 
 ```python
-from sourcelib.spec.checks import check_resolved
-from sourcelib.spec.resolve import resolve_file
+from sourcelib import Repository
+from sourcelib.spec.validate import check_resolved
 
-spec = resolve_file("specs/example.com.yaml", root=".")
-for problem in check_resolved(spec):
+repository = Repository(".")
+for problem in check_resolved(repository.read("specs/example.com.yaml")):
     print(problem)
 ```
+
+`Repository` is the object every command takes: it owns the folder layout, the registry of
+which spec serves which host, and the pace a host declares once `extends` is resolved.
 
 `resolve` matters more than it looks. A spec can inherit through a chain of bases, so
 "what am I actually running" has to be answerable in one command or a deep chain becomes
@@ -70,8 +74,8 @@ uv run poe lint-fix
 The CLI runs from the checkout the same way, with the extra when a command reaches a site:
 
 ```bash
-uv run sourcelib check <path-to-sources-checkout>/specs --strict
-uv run --extra fetch sourcelib try <path>/specs/example.com.yaml <novel-url>
+uv run sourcelib spec check <path-to-sources-checkout>/specs --strict
+uv run --extra fetch sourcelib run try <path>/specs/example.com.yaml <novel-url>
 ```
 
 To work on a spec and the interpreter together, run the CLI from the definitions checkout
@@ -79,7 +83,7 @@ against this one, so an edit here takes effect without reinstalling:
 
 ```bash
 uv run --with-editable <path-to-this-checkout> --with lncrawl-scraper \
-  sourcelib try specs/example.com.yaml <novel-url>
+  sourcelib run try specs/example.com.yaml <novel-url>
 ```
 
 The crawler resolves this package as an ordinary dependency. To point it at a checkout instead,

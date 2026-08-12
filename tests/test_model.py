@@ -7,15 +7,8 @@ stage needing an address, cannot be checked against a raw child that inherits it
 import pytest
 from pydantic import ValidationError
 
-from sourcelib.spec.loader import load_document
-from sourcelib.spec.model import (
-    Extractor,
-    Paginate,
-    Request,
-    SourceSpec,
-    Var,
-    hook_points,
-)
+from sourcelib.spec.model import Extractor, Paginate, Request, SourceSpec, Var, hook_points
+from sourcelib.spec.parse import load_document
 
 MINIMAL = {"spec": 1, "base_url": "https://example.com/"}
 

@@ -10,14 +10,14 @@ throws them away.
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Union
+from typing import Any
 
 import yaml
 
 __all__ = ["line_map", "locate"]
 
 
-def line_map(text: str) -> Dict[str, int]:
+def line_map(text: str) -> dict[str, int]:
     """Dotted path to one-based line number, for every key and list entry in *text*.
 
     ``toc.items.fields.url`` maps to the line declaring it. A list entry appears under its
@@ -30,12 +30,12 @@ def line_map(text: str) -> Dict[str, int]:
     if root is None:
         return {}
 
-    found: Dict[str, int] = {}
+    found: dict[str, int] = {}
     _walk(root, "", found)
     return found
 
 
-def _walk(node: Any, path: str, found: Dict[str, int]) -> None:
+def _walk(node: Any, path: str, found: dict[str, int]) -> None:
     if isinstance(node, yaml.MappingNode):
         for key_node, value_node in node.value:
             key = getattr(key_node, "value", None)
@@ -51,7 +51,7 @@ def _walk(node: Any, path: str, found: Dict[str, int]) -> None:
             _walk(item, child, found)
 
 
-def locate(lines: Dict[str, int], field: str) -> Union[int, None]:
+def locate(lines: dict[str, int], field: str) -> int | None:
     """The line for *field*, or the nearest ancestor's when the exact key is absent.
 
     A failure often names a path one level deeper than anything the document declares, such as
@@ -60,7 +60,7 @@ def locate(lines: Dict[str, int], field: str) -> Union[int, None]:
     """
     if field in lines:
         return lines[field]
-    parts: List[str] = field.split(".")
+    parts: list[str] = field.split(".")
     while parts:
         parts.pop()
         candidate = ".".join(parts)

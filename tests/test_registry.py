@@ -7,7 +7,7 @@ unreachable.
 
 import pytest
 
-from sourcelib.registry import Registry, normalise_host
+from sourcelib.repository import Registry, normalise_host
 
 SERVABLE = (
     "spec: 1\n"

@@ -2,6 +2,36 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - 2026-08-12
+
+A rewrite of the layout and the command line. Nothing about the format changes: `spec: 1` still means what it meant, and no document needs editing.
+
+### Changed
+
+- **The package is laid out as a dependency order, and a test enforces it.** Every module has a rank and an import may go down or sideways, never up. Previously `spec/` held the extraction engine while `fetch` and `runtime` sat beside it, so nothing said which way anything pointed and the layout could only be learned by reading all of it. `models` and `core` are rank 0, `spec` is 1, `extract`/`items`/`repository` are 2, `net` 3, `engine` 4, `tools` 5, `cli` 6.
+
+- **Every import path moved.** `sourcelib.runtime` is `sourcelib.engine.interpreter`, `sourcelib.http` is `sourcelib.net.scraper`, `sourcelib.fetch` splits into `sourcelib.net.{protocol,request,paginate,wrappers}`, `sourcelib.registry` is `sourcelib.repository`, `sourcelib.transform` and `sourcelib.interpolate` are `sourcelib.core.{transform,template}`, `sourcelib.spec.{extract,items}` are top-level, and `spec.{loader,resolve,checks}` are `spec.{parse,inherit,validate}`. `Interpreter`, `Registry`, `Novel` and the rest are re-exported from `sourcelib` itself, which is the import worth using.
+
+- **The command line is click, and its commands are grouped.** `sourcelib spec check|resolve|schema` for documents, `sourcelib run try|search|record|replay` for executing one, and `explain` at the top level because it takes a URL and no spec. `try-search` is `run search`; `check --fixtures` is `run replay`, which it should always have been, since as a flag it ignored `check`'s own arguments. `-C/--root` is now one group option instead of being declared on six commands; `--json` stays on the leaf commands, because scripts pass it last.
+
+- **`Repository` is a type.** The folder layout, the host-to-filename rule, the registry, the fixture location and the pace a host declares were known in five modules that never referenced each other. One of those facts, the declared `rate_limit`, was resolved only inside a command line helper and only for `try`, so any other caller reaching a site ignored a pace its base had set on purpose.
+
+- **The interpreter is four stage modules over a shared `Crawl`.** It was one 500-line class in which the chapter-and-volume assembly appeared twice, once for a declared table of contents and once for a hooked one, so a fix to either reached one of them.
+
+- **The Python floor is 3.10**, and the annotations are `list[str]` and `X | None` throughout.
+
+- **`lncrawl-scraper` 1.9 or newer** for the `fetch` extra, where a browser can be launched on a tor-pool exit. Under 1.8 a challenged host held on a pool endpoint failed the solve it needed and `render` raised on the first call.
+
+- **A failed retrieval is diagnosed by the scraper.** `explain` reported `str(error)`, which collapsed a block, a challenge, a DNS failure and a 404 into one line. It now reports through `scraper.failure`, and falls back to the old text where the extra is absent.
+
+- **Emptiness has one definition.** Four modules each had their own and two disagreed about an empty mapping, which now counts as blank everywhere. The one reachable difference is `drop_empty` over a list of JSON objects, which now drops `{}` rather than keeping it. No recording in the definitions repository exercises it: all 104 replay unchanged.
+
+### Removed
+
+- `read_items`, `load_file` and `interpolate.context_for`, which nothing but the tests called. `read_items` was `read_rows` followed by `sort_rows`, which is what the interpreter does directly.
+- `RecordedFetcher` and `ReplayFetcher` are one `net.wrappers.MappingFetcher`. They were near-identical classes in two modules, so a fix to how a replayed response is built reached only one of them.
+- `spec.checks.derived_capabilities` is `spec.validate.capabilities`.
+
 ## [0.1.11] - 2026-08-12
 
 ### Added
@@ -151,6 +181,7 @@ First release. Implements [RFC-0001](docs/0001-source-definition.md) at `spec: 1
 - IDNA2008 is required, not the standard library's codec.
 - Fetching is an extra. A base install validates, resolves and transforms with no HTTP stack.
 
+[0.2.0]: https://github.com/lncrawl/sourcelib/compare/v0.1.11...v0.2.0
 [0.1.11]: https://github.com/lncrawl/sourcelib/compare/v0.1.10...v0.1.11
 [0.1.10]: https://github.com/lncrawl/sourcelib/compare/v0.1.9...v0.1.10
 [0.1.9]: https://github.com/lncrawl/sourcelib/compare/v0.1.8...v0.1.9

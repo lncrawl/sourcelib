@@ -23,7 +23,7 @@ jobs:
       - name: Setup
         uses: astral-sh/setup-uv@v7
         with:
-          python-version: "3.9"
+          python-version: "3.10"
 
       - name: Install
         run: uv sync --all-groups
@@ -41,7 +41,7 @@ jobs:
       - uses: actions/checkout@v6
       - uses: astral-sh/setup-uv@v7
         with:
-          python-version: "3.9"
+          python-version: "3.10"
 
       # This package is the crawler's next core, not a feature of it. Keeping the
       # dependency out is what makes that swap a deletion rather than a rewrite, so it is
@@ -57,7 +57,9 @@ jobs:
           uv venv /tmp/runtime-only
           uv pip install --python /tmp/runtime-only/bin/python .
           /tmp/runtime-only/bin/python - <<'PY'
-          import sourcelib, sourcelib.fetch, sourcelib.transform, sourcelib.trial
+          import sourcelib, sourcelib.core.transform, sourcelib.net.request, sourcelib.tools.trial
+          from sourcelib.cli import sourcelib as cli
+          assert cli
           print("imports with runtime dependencies only:", sourcelib.__version__)
           import sys
           assert "lncrawl" not in sys.modules, "the crawler was imported"
@@ -70,7 +72,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.9", "3.10", "3.11", "3.12", "3.13", "3.14"]
+        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
     steps:
       - uses: actions/checkout@v6
       - uses: astral-sh/setup-uv@v7

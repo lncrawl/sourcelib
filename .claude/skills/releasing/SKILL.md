@@ -48,7 +48,7 @@ Say so in the changelog entry. Then the sequence there is:
 2. In the definitions repo: `uv lock --upgrade-package lncrawl-sourcelib`, then `uv sync`. Its lockfile
    pins the old version, so a plain `uv sync` will keep reinstalling it and the mismatch looks like a
    broken fixture.
-3. `sourcelib schema -o schema/source.v1.json` to move the pin.
+3. `sourcelib spec schema -o schema/source.v1.json` to move the pin.
 4. Re-record the affected fixtures and run `poe all`.
 
 `poe pin` there reports a local mismatch, but note what it cannot catch: if the schema pin and the

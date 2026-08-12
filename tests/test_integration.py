@@ -6,9 +6,11 @@ one that read only page one, and a body split across pages. Each looks like succ
 
 import pytest
 
-from sourcelib.fetch import RecordedFetcher, run_request, walk_pages
-from sourcelib.interpolate import context_for
-from sourcelib.spec.extract import extract
+from sourcelib.core.template import context_for
+from sourcelib.extract import extract
+from sourcelib.net.paginate import walk_pages
+from sourcelib.net.request import run_request
+from sourcelib.net.wrappers import MappingFetcher
 from sourcelib.spec.model import Extractor, Paginate, Request
 
 ORIGIN = "https://novelfire.test"
@@ -35,7 +37,7 @@ class TestPaginatedToc:
 
     @pytest.fixture
     def fetcher(self):
-        return RecordedFetcher(
+        return MappingFetcher(
             {
                 f"{ORIGIN}/book/x/chapters": chapter_rows(1),
                 f"{ORIGIN}/book/x/chapters?page=2": chapter_rows(2),
@@ -102,7 +104,7 @@ class TestMultiPageChapterBody:
     """A body split across pages, walked by its next link and joined in order."""
 
     def test_the_parts_are_concatenated_in_order(self):
-        fetcher = RecordedFetcher(
+        fetcher = MappingFetcher(
             {
                 f"{ORIGIN}/c/1_2.html": (
                     '<div class="content"><p>Middle.</p></div>'
@@ -114,7 +116,7 @@ class TestMultiPageChapterBody:
         )
         first = run_request(
             Request.model_validate({"get": f"{ORIGIN}/c/1_1.html"}),
-            RecordedFetcher(
+            MappingFetcher(
                 {
                     f"{ORIGIN}/c/1_1.html": '<div class="content"><p>Start.</p></div>'
                     '<a class="next" href="/c/1_2.html">next</a>'
@@ -158,7 +160,7 @@ class TestApiSource:
             '<a href=\\"/novel/one\\" title=\\"One\\">One</a></li>'
             '<li class=\\"novel-item\\"><a href=\\"/novel/two\\" title=\\"Two\\">Two</a></li>"}'
         )
-        fetcher = RecordedFetcher({f"{ORIGIN}/lnsearchlive": payload})
+        fetcher = MappingFetcher({f"{ORIGIN}/lnsearchlive": payload})
         document = run_request(
             Request.model_validate(
                 {"post": "{origin}/lnsearchlive", "payload": {"inputContent": "{query}"}}
@@ -168,7 +170,7 @@ class TestApiSource:
         )
         # json reads the string, css parses it and selects rows: section 3.8's implied parse.
         inner = extract(Extractor.model_validate({"json": "resultview"}), document)
-        from sourcelib.transform import apply_step
+        from sourcelib.core.transform import apply_step
 
         parsed = apply_step(inner, "parse_html")
         titles = [
@@ -180,7 +182,7 @@ class TestApiSource:
 
 class TestWhileHasItems:
     def test_it_stops_on_the_first_empty_page(self):
-        fetcher = RecordedFetcher(
+        fetcher = MappingFetcher(
             {
                 f"{ORIGIN}/list?page=2": chapter_rows(2),
                 f"{ORIGIN}/list?page=3": chapter_rows(3, count=0),
@@ -188,7 +190,7 @@ class TestWhileHasItems:
         )
         first = run_request(
             Request.model_validate({"get": f"{ORIGIN}/list"}),
-            RecordedFetcher({f"{ORIGIN}/list": chapter_rows(1)}),
+            MappingFetcher({f"{ORIGIN}/list": chapter_rows(1)}),
             context_for(ORIGIN),
         )
         pages, _ = walk_pages(

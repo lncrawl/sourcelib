@@ -1,0 +1,149 @@
+"""The scraper-backed Fetcher, and the only place this package touches the extra.
+
+Deliberately thin: rate limiting, retries, address rotation and challenge solving belong to the
+layer underneath, and reimplementing any of them here would compete with state it has learned.
+"""
+
+from __future__ import annotations
+
+import os
+from collections.abc import Mapping
+from typing import Any
+from urllib.parse import urlencode
+
+from sourcelib.net.protocol import Fetched, FetchError
+
+__all__ = ["BROWSER_MODES", "ScraperFetcher", "describe_failure", "requires_scraper", "solver"]
+
+_MISSING = "fetching needs the scraper. Install it with: pip install 'lncrawl-sourcelib[fetch]'"
+
+#: How the browser presents itself, from `SOURCELIB_BROWSER`.
+BROWSER_MODES = ("auto", "headed", "headless")
+
+
+def requires_scraper() -> Any:
+    """Import scraper, or explain how to get it."""
+    try:
+        import scraper  # type: ignore[import-not-found]
+    except ImportError as error:  # pragma: no cover
+        raise FetchError(_MISSING) from error
+    return scraper
+
+
+def describe_failure(error: BaseException, url: str = "") -> list[str]:
+    """Why a retrieval failed, in the scraper's words.
+
+    Its `failure` module exists because every consumer wrote this mapping itself and two would
+    disagree. Falls back to the exception's own text where the extra is absent.
+    """
+    try:
+        from scraper.failure import summarise  # type: ignore[import-not-found]
+    except ImportError:  # pragma: no cover
+        return [str(error).strip() or type(error).__name__]
+    try:
+        lines = [line for line in summarise(error, url=url) if line]
+    except Exception:  # pragma: no cover - a diagnosis must never replace the failure
+        lines = []
+    return lines or [str(error).strip() or type(error).__name__]
+
+
+def _requested_mode() -> str:
+    """An unrecognised value falls back: a typo must not stop a crawl that never needed one."""
+    mode = os.environ.get("SOURCELIB_BROWSER", "").strip().lower()
+    return mode if mode in BROWSER_MODES else "auto"
+
+
+def solver() -> Any:
+    """A browser solver when this machine can run one, else None.
+
+    Absent is not an error: a browser is heavy and most runs never need one. `auto` runs hidden
+    first and shows a window only where there is a display; `headed` forces one up front, since
+    unattended `auto` waits out its budget for somebody who is not there.
+    """
+    try:
+        import websockets  # type: ignore[import-not-found]  # noqa: F401
+        from scraper.browsers import pick_chromium  # type: ignore[import-not-found]
+        from scraper.cdp import CdpSolver  # type: ignore[import-not-found]
+    except ImportError:  # pragma: no cover
+        return None
+    if pick_chromium() is None:  # pragma: no cover
+        return None
+    return CdpSolver(mode=_requested_mode())
+
+
+def _form_body(form: Mapping[str, Any], encoding: str | None) -> Any:
+    """A source declaring an `encoding` reads its search form in that encoding too.
+
+    Handing the client a mapping encodes UTF-8 whatever the source said, and the site then
+    searches for mojibake and answers 200 with no rows.
+    """
+    if not encoding or encoding.lower().replace("_", "-") in ("utf-8", "utf8"):
+        return dict(form)
+    try:
+        return urlencode(
+            {k: "" if v is None else str(v) for k, v in form.items()}, encoding=encoding
+        )
+    except (LookupError, UnicodeEncodeError):
+        return dict(form)
+
+
+class ScraperFetcher:
+    """Adapts `scraper.Scraper` to the protocol the fetch engine expects."""
+
+    def __init__(self, session: Any = None, origin: str = "", rate_limit: float = 0.0) -> None:
+        if session is None:
+            scraper = requires_scraper()
+            session = scraper.Scraper(origin=origin, config=scraper.ScraperConfig(browser=solver()))
+            if origin and rate_limit > 0:
+                # By origin rather than per call, so concurrent pages share one budget.
+                session.state.pacer.learn(session.state.memory.key(origin), 1.0 / rate_limit)
+        self.session = session
+
+    def fetch(
+        self,
+        method: str,
+        url: str,
+        *,
+        headers: Mapping[str, str] | None = None,
+        form: Mapping[str, Any] | None = None,
+        json: Any = None,
+        encoding: str | None = None,
+    ) -> Fetched:
+        options: dict = {}
+        if headers:
+            options["headers"] = dict(headers)
+        if form is not None:
+            options["data"] = _form_body(form, encoding)
+            if isinstance(options["data"], str):
+                options.setdefault("headers", {}).setdefault(
+                    "Content-Type", f"application/x-www-form-urlencoded; charset={encoding}"
+                )
+        if json is not None:
+            options["json"] = json
+
+        response = self.session.fetch(method.upper(), url, **options)
+        if encoding:
+            # A site serving a legacy encoding usually declares none, or declares it wrongly.
+            response.encoding = encoding
+        return Fetched(
+            url=str(response.url),
+            text=response.text,
+            headers=dict(response.headers),
+            status=int(response.status_code),
+        )
+
+    def render(self, url: str, *, wait_for: str | None = None) -> Fetched:
+        """Far slower than an HTTP fetch, so a spec should set `render` only where it must."""
+        markup = self.session.render(url, wait_for=wait_for)
+        return Fetched(url=url, text=markup, headers={}, status=200)
+
+    def close(self) -> None:
+        closer = getattr(self.session, "close", None)
+        if callable(closer):
+            closer()
+
+    def __enter__(self) -> ScraperFetcher:
+        return self
+
+    def __exit__(self, *exc: Any) -> None:
+        self.close()

@@ -2,15 +2,8 @@
 
 import pytest
 
-from sourcelib.spec.extract import Document
-from sourcelib.spec.items import (
-    Row,
-    assign_volumes,
-    group_by_size,
-    read_items,
-    read_rows,
-    sort_rows,
-)
+from sourcelib.core.document import Document
+from sourcelib.items import Row, assign_volumes, group_by_size, read_rows, sort_rows
 from sourcelib.spec.model import ItemList
 
 TOC = """<html><body>
@@ -103,7 +96,7 @@ class TestFieldTemplates:
         assert rows[0].get("url") == "https://e.test/en/serie-7/fabc"
 
     def test_referencing_a_later_field_is_an_error_not_an_empty_string(self):
-        from sourcelib.interpolate import TemplateError
+        from sourcelib.core.template import TemplateError
 
         document = Document.from_html('<div class="row" data-a="1"></div>', url="https://e.test/")
         # Fields evaluate in declaration order, so `a` is not visible to `url` yet. Rendering
@@ -205,14 +198,14 @@ class TestSorting:
             "".join(f'<li data-n="{n}">Ch {n}</li>' for n in (10, 2, 33, 1)), url="https://e/"
         )
         spec = items(css="li", sort_by="n", fields={"n": {"attr": "data-n"}})
-        rows, _ = read_items(spec, document)
+        rows, _ = _read_sorted(spec, document)
         assert [r.get("n") for r in rows] == ["1", "2", "10", "33"]
 
     def test_a_non_numeric_value_sorts_after_every_number(self):
         document = Document.from_html(
             '<li data-n="2">a</li><li data-n="x">b</li><li data-n="1">c</li>', url="https://e/"
         )
-        rows, _ = read_items(
+        rows, _ = _read_sorted(
             items(css="li", sort_by="n", fields={"n": {"attr": "data-n"}}), document
         )
         assert [r.get("n") for r in rows] == ["1", "2", "x"]
@@ -221,7 +214,7 @@ class TestSorting:
         document = Document.from_html(
             '<li data-n="y">1</li><li data-n="x">2</li><li data-n="1">3</li>', url="https://e/"
         )
-        rows, _ = read_items(
+        rows, _ = _read_sorted(
             items(css="li", sort_by="n", fields={"n": {"attr": "data-n"}}), document
         )
         assert [r.get("n") for r in rows] == ["1", "y", "x"]
@@ -231,19 +224,19 @@ class TestSorting:
             '<li data-n="1">a</li><li data-n="3">b</li><li data-n="2">c</li>', url="https://e/"
         )
         spec = items(css="li", sort_by="n", reverse=True, fields={"n": {"attr": "data-n"}})
-        rows, _ = read_items(spec, document)
+        rows, _ = _read_sorted(spec, document)
         assert [r.get("n") for r in rows] == ["3", "2", "1"]
 
     def test_reverse_alone_flips_document_order(self):
         document = Document.from_html("<li>a</li><li>b</li>", url="https://e/")
-        rows, _ = read_items(items(css="li", reverse=True, fields={"t": {}}), document)
+        rows, _ = _read_sorted(items(css="li", reverse=True, fields={"t": {}}), document)
         assert [r.get("t") for r in rows] == ["b", "a"]
 
     def test_document_order_is_the_default(self):
         document = Document.from_html(
             '<li data-n="9">a</li><li data-n="1">b</li>', url="https://e/"
         )
-        rows, _ = read_items(items(css="li", fields={"n": {"attr": "data-n"}}), document)
+        rows, _ = _read_sorted(items(css="li", fields={"n": {"attr": "data-n"}}), document)
         assert [r.get("n") for r in rows] == ["9", "1"]
 
 
@@ -451,3 +444,9 @@ class TestRowsInAScriptPayload:
 
         with _pytest.raises(ValidationError, match="script cannot be combined with css"):
             items(script="script#d", css=".rows a", fields={"t": {}})
+
+
+def _read_sorted(item_list, document, *args, **kwargs):
+    """What the interpreter does: read the rows, then order them."""
+    rows, skipped = read_rows(item_list, document, *args, **kwargs)
+    return sort_rows(rows, item_list), skipped

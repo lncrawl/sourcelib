@@ -9,10 +9,10 @@ import base64
 
 import pytest
 
-from sourcelib.fetch import RecordedFetcher
-from sourcelib.hooks import hook_points
-from sourcelib.runtime import CrawlError, Interpreter
-from sourcelib.spec.extract import Document
+from sourcelib.core.document import Document
+from sourcelib.engine.hooks import hook_points
+from sourcelib.engine.interpreter import CrawlError, Interpreter
+from sourcelib.net.wrappers import MappingFetcher
 from sourcelib.spec.model import SESSION_HOOK_POINTS, SourceSpec
 
 BODY_HOOK = '''
@@ -74,7 +74,7 @@ def repo(tmp_path):
 
 @pytest.fixture
 def site():
-    return RecordedFetcher(
+    return MappingFetcher(
         {
             "https://e.test/novel/x": NOVEL,
             "https://e.test/c/1": CHAPTER,
@@ -125,7 +125,7 @@ class TestBodyHook:
         interpreter = Interpreter.load(spec, site, root=repo)
         novel = interpreter.read_novel("https://e.test/novel/x")
         interpreter.download_chapter(novel, novel.chapters[0])
-        assert interpreter.ctx.state["e.test/count"] == 1
+        assert interpreter.crawl.ctx.state["e.test/count"] == 1
 
     def test_state_accumulates_across_chapters_of_one_crawl(self, repo, site):
         toc = {
@@ -142,7 +142,7 @@ class TestBodyHook:
         novel = interpreter.read_novel("https://e.test/novel/x")
         interpreter.download_chapter(novel, novel.chapters[0])
         interpreter.download_chapter(novel, novel.chapters[0])
-        assert interpreter.ctx.state["e.test/count"] == 2
+        assert interpreter.crawl.ctx.state["e.test/count"] == 2
 
     def test_two_interpreters_do_not_share_state(self, repo, site):
         spec = SourceSpec.model_validate(
@@ -154,7 +154,7 @@ class TestBodyHook:
         first.download_chapter(novel, novel.chapters[0])
         # One Context per crawl. A module-level global here would hand one novel another's
         # credentials once two run at once.
-        assert "e.test/count" not in second.ctx.state
+        assert "e.test/count" not in second.crawl.ctx.state
 
 
 class TestHookedToc:
@@ -217,7 +217,7 @@ class TestRequestHook:
         # The toc reuses this document via `page: novel`, so the hook must produce a whole
         # page rather than only the field it cares about.
         (repo / "hooks" / "sites" / "grpc.test.py").write_text(
-            "from sourcelib.spec.extract import Document\n\n\n"
+            "from sourcelib.extract import Document\n\n\n"
             "PAGE = (\n"
             '    "<h1>From a protocol</h1>"\n'
             "    \"<ul class='list'><li><a href='/c/1'>Ch 1</a></li></ul>\"\n"
@@ -354,7 +354,7 @@ class TestEveryPointIsReachable:
     @pytest.mark.parametrize("point", sorted(hook_points()))
     def test_the_point_is_called(self, point):
         called: list = []
-        site = RecordedFetcher(
+        site = MappingFetcher(
             {
                 "https://e.test/n/x": self.NOVEL,
                 "https://e.test/c/1": self.CHAPTER,
@@ -394,7 +394,7 @@ class TestSessionPoints:
     CHAPTER = '<html><body><div id="c"><p>hi</p></div></body></html>'
 
     def interpreter(self, hooks):
-        site = RecordedFetcher(
+        site = MappingFetcher(
             {"https://e.test/n/x": self.NOVEL, "https://e.test/c/1": self.CHAPTER}
         )
         spec = SourceSpec.model_validate(self.SPEC)
@@ -446,4 +446,4 @@ class TestSessionPoints:
         # No wrapper at all when neither point is bound, so nothing pays for a feature it
         # does not use.
         interpreter, site = self.interpreter({})
-        assert interpreter.fetcher is site
+        assert interpreter.crawl.fetcher is site

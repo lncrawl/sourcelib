@@ -3,8 +3,8 @@
 import pytest
 from bs4 import BeautifulSoup
 
-from sourcelib.spec.extract import DEFAULT_PARSER
-from sourcelib.transform import (
+from sourcelib.core.document import DEFAULT_PARSER
+from sourcelib.core.transform import (
     FILTERS,
     REGISTRY,
     StepError,

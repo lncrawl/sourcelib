@@ -4,9 +4,9 @@ import threading
 
 import pytest
 
-from sourcelib.spec.extract import Document
+from sourcelib.core.document import Document
+from sourcelib.engine.vars import VarCache, VarError
 from sourcelib.spec.model import Request, Var
-from sourcelib.vars import VarCache, VarError
 
 ORIGIN = "https://e.test"
 
@@ -198,7 +198,7 @@ class TestLazyMapping:
         assert "a" in mapping and "z" not in mapping
 
     def test_it_works_as_a_render_context(self):
-        from sourcelib.interpolate import render
+        from sourcelib.core.template import render
 
         cache = VarCache({"nid": var(on="url", regex=r"/novel/(\d+)")}, ORIGIN)
         cache.begin_novel("https://e.test/novel/42/")

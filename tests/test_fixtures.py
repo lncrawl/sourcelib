@@ -5,19 +5,13 @@ what a replay notices and what it deliberately does not.
 """
 
 import pytest
+from click.testing import CliRunner
 
-from sourcelib.cli import main
-from sourcelib.fetch import FetchError, RecordedFetcher
-from sourcelib.fixtures import (
-    Recording,
-    RecordingFetcher,
-    compare,
-    hosts,
-    load,
-    replay,
-    save,
-)
-from sourcelib.trial import run_trial
+from sourcelib.cli import sourcelib
+from sourcelib.net.protocol import FetchError
+from sourcelib.net.wrappers import MappingFetcher
+from sourcelib.tools.fixtures import Recording, RecordingFetcher, compare, hosts, load, replay, save
+from sourcelib.tools.trial import run_trial
 
 SPEC_YAML = """spec: 1
 base_url: https://e.test/
@@ -59,7 +53,7 @@ def repo(tmp_path):
 def live():
     pages = {"https://e.test/novel/x": NOVEL}
     pages.update({f"https://e.test/c/{n}": BODY for n in range(1, 4)})
-    return RecordedFetcher(pages)
+    return MappingFetcher(pages)
 
 
 def record(repo, live, url="https://e.test/novel/x"):
@@ -150,7 +144,7 @@ class TestReplay:
     def test_a_missing_page_raises_rather_than_passing_quietly(self, repo, live):
         record(repo, live)
         fetcher = load(repo, "e.test").fetcher()
-        with pytest.raises(FetchError, match="not in the recording"):
+        with pytest.raises(FetchError, match="nothing recorded for"):
             fetcher.fetch("GET", "https://e.test/never-seen")
 
 
@@ -177,25 +171,35 @@ class TestCompare:
         assert compare({"title": "T"}, {"title": "T", "language": "en"}) == []
 
 
-class TestCliFixtures:
-    def test_check_fixtures_replays_everything(self, repo, live, capsys):
-        record(repo, live)
-        assert main(["check", "--root", str(repo), "--fixtures"]) == 0
-        assert "1 of 1 recordings replay unchanged" in capsys.readouterr().out
+class TestCliReplay:
+    """`run replay` is its own command: as a flag on `check` it ignored check's arguments."""
 
-    def test_check_fixtures_fails_on_a_regression(self, repo, live, capsys):
+    @staticmethod
+    def _replay(repo, *extra):
+        return CliRunner().invoke(
+            sourcelib, ["-C", str(repo), "run", "replay", *extra], catch_exceptions=False
+        )
+
+    def test_it_replays_everything(self, repo, live):
+        record(repo, live)
+        result = self._replay(repo)
+        assert result.exit_code == 0
+        assert "1 of 1 recordings replay unchanged" in result.output
+
+    def test_it_fails_on_a_regression(self, repo, live):
         record(repo, live)
         (repo / "specs" / "e.test.yaml").write_text(SPEC_YAML.replace("css: h1", "css: h2"))
-        assert main(["check", "--root", str(repo), "--fixtures"]) == 1
-        assert "e.test" in capsys.readouterr().err
+        result = self._replay(repo)
+        assert result.exit_code == 1
+        assert "e.test" in result.output
 
-    def test_a_recording_whose_spec_is_gone_is_reported(self, repo, live, capsys):
+    def test_a_recording_whose_spec_is_gone_is_reported(self, repo, live):
         record(repo, live)
         (repo / "specs" / "e.test.yaml").unlink()
-        assert main(["check", "--root", str(repo), "--fixtures"]) == 1
-        assert "is gone" in capsys.readouterr().err
+        result = self._replay(repo)
+        assert result.exit_code == 1
+        assert "is gone" in result.output
 
-    def test_no_recordings_is_only_an_error_under_strict(self, repo, capsys):
-        assert main(["check", "--root", str(repo), "--fixtures"]) == 0
-        capsys.readouterr()
-        assert main(["check", "--root", str(repo), "--fixtures", "--strict"]) == 1
+    def test_no_recordings_is_only_an_error_under_strict(self, repo):
+        assert self._replay(repo).exit_code == 0
+        assert self._replay(repo, "--strict").exit_code == 1

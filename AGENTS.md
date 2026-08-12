@@ -51,28 +51,38 @@ uv run poe schema        # regenerate the published JSON Schema
 The CLI runs from the checkout, with the extra for anything that reaches a site:
 
 ```bash
-uv run --extra fetch sourcelib try <spec> <novel-url>
-uv run --extra fetch sourcelib try-search <spec> "<query>"
+uv run --extra fetch sourcelib run try <spec> <novel-url>
+uv run --extra fetch sourcelib run search <spec> "<query>"
 uv run --extra fetch sourcelib explain <url>
 ```
 
+Commands are grouped by what they act on. `sourcelib spec …` reads documents and is offline;
+`sourcelib run …` executes one against a host or its recording; `explain` is top-level because
+it takes a URL and no spec. `-C/--root` is a group option and goes before the subcommand;
+`--json` stays on the leaf, because scripts pass it last.
+
 ## Layout
 
-| Path                   | What it holds                                                             |
-| ---------------------- | ------------------------------------------------------------------------- |
-| `spec/model.py`        | The pydantic model. Every field, default and cross-field rule.            |
-| `spec/schema.py`       | JSON Schema generation from that model, stamped with `x-generator`.        |
-| `spec/loader.py`       | YAML reading, as 1.2 rather than PyYAML's 1.1.                            |
-| `spec/resolve.py`      | `extends` merging, cycle and depth limits.                                |
-| `spec/checks.py`       | Requirements a *resolved* spec must meet.                                 |
-| `spec/extract.py`      | The extractor engine and the evaluation order.                            |
-| `spec/items.py`        | Row reading, volume assignment, sorting.                                  |
-| `transform.py`         | The typed step registry. The lowest layer: it imports nothing of ours.    |
-| `interpolate.py`       | Template rendering. Closed placeholder and filter sets.                   |
-| `fetch.py`             | Requests, `from` alternatives, pagination.                                |
-| `runtime.py`           | The interpreter. Where a spec becomes a novel.                            |
-| `hooks.py`             | Hook loading, the point set, the context passed to a hook.                |
-| `trial.py`, `explain.py`, `fixtures.py` | `try`, `explain`, `record` and offline replay.            |
+**The layout is a dependency order, and [tests/test_layering.py](tests/test_layering.py)
+enforces it.** Every module has a rank; an import may go down or sideways, never up. Add a
+module to `RANKS` there or its test fails.
+
+| Rank | Path            | What it holds                                                      |
+| ---- | --------------- | ------------------------------------------------------------------ |
+| 0    | `models.py`     | What a crawl produces: Novel, Chapter, Volume, SearchResult        |
+| 0    | `core/`         | `transform` (the typed step registry, importing nothing of ours), `template`, `document`, `urls`, `values`, `version` |
+| 1    | `spec/`         | `model`, `parse` (YAML 1.2), `inherit` (`extends`), `validate`, `schema`, `lines`, `layout` |
+| 2    | `extract.py`    | The extractor engine and the evaluation order                      |
+| 2    | `items.py`      | Row reading, volume assignment, sorting                            |
+| 2    | `repository.py` | A definitions checkout: the folders, the registry, a host's pace   |
+| 3    | `net/`          | `protocol` (the Fetcher seam), `request`, `paginate`, `wrappers`, `scraper` |
+| 4    | `engine/`       | `crawl` (per-crawl state), `stages/` one per stage, `interpreter`, `hooks`, `vars`, `report` |
+| 5    | `tools/`        | `trial`, `explain`, `fixtures`, and `render` for both readable forms |
+| 6    | `cli/`          | The click groups                                                    |
+
+Two placements are worth knowing. `Document` is in `core` rather than beside the extractor,
+because `net` builds and compares documents without evaluating one. And `spec/` holds the
+format only: extraction is rank 2 because it depends on both the model and the registry.
 
 ## Invariants that break silently
 
@@ -83,7 +93,7 @@ Each of these has already been got wrong once, and none of them failed loudly.
   bindable and dead, which a spec author cannot debug from outside. The test is parametrised over
   `hook_points()` so a point added later is covered without anyone remembering.
 - **A filter yields nothing; a cleanup yields its input unchanged.** Get that backwards and a step
-  deletes rows while the crawl still reports success. `FILTERS` in `transform.py` is the list.
+  deletes rows while the crawl still reports success. `FILTERS` in `core/transform.py` is the list.
 
   The corollary bites harder: **a cleanup with nothing *safe* to do must also change nothing.**
   `drop_leading` removed the first block matching a heading pattern, and on a theme wrapping the whole
@@ -110,6 +120,9 @@ Each of these has already been got wrong once, and none of them failed loudly.
   `faß.example` to `fass.example`, which is a different host rather than a different spelling.
 - **`spec: 1` versions the model, the step registry and the hook points together.** Adding a step is
   a version bump exactly like adding a field.
+- **A host's pace comes from the *resolved* document.** A three-line spec declares neither
+  `base_url` nor `rate_limit` and its base declares both, so anything reading the raw file paces a
+  spec that inherits one wrongly. `Repository.pace` is the only place that answers it.
 
 ## Anything that changes what a spec produces
 

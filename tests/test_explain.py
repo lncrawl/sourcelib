@@ -6,8 +6,9 @@ count, which data script carries values, and where a page count would come from.
 
 import pytest
 
-from sourcelib.explain import explain, format_digest, selector_for
-from sourcelib.spec.extract import Document
+from sourcelib.core.document import Document
+from sourcelib.tools.explain import explain, selector_for
+from sourcelib.tools.render import format_digest
 
 PAGE = """<html lang="en"><head>
   <title>Reborn as a Sword - ReadSite</title>
