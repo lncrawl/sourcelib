@@ -132,9 +132,10 @@ the pin and re-record there. There is no way to have one fixture that satisfies 
   comment is invisible to all of them.
 - **Comments earn their place.** Default to zero. A comment is justified by a *why* the code cannot
   show: the alternative that looks right and is not, the behaviour that forced an odd choice.
-- **`CHANGELOG.md`: one line per paragraph, kept short.** Never hard-wrap, because the release
-  workflow lifts a section out verbatim and the renderer turns a single newline into a line break.
-  An entry is a bold lead sentence plus the shortest *why* that would stop someone undoing it.
+- **`CHANGELOG.md`: one line per bullet, kept short.** Never hard-wrap, because the release workflow
+  lifts a section out verbatim and the renderer turns a single newline into a line break. A bullet
+  states what changed and stops. No bold lead, no rationale, no measurements: those belong in the
+  reply or the plan. The one bullet that earns more is an upgrade action, written as a bold clause.
 - **`README.md` is the PyPI long description**, so every link in it must be absolute. Relative paths
   resolve on GitHub and 404 there.
 - Prose reads like a person wrote it. Sparing em-dashes; prefer a full stop, a colon or a comma.

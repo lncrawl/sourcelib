@@ -105,6 +105,12 @@ by `SESSION_HOOK_POINTS`. They are wired by `SessionFetcher` wrapping the fetche
 `Fetcher` protocol, so an implementation of that protocol does not grow a parameter it never uses. The
 reachability test covers all seventeen points now, session ones included.
 
+**Wrapping the fetcher is the move to reach for whenever behaviour has to reach every request.** It has
+paid twice: `SessionFetcher` for the session points, and `RenderingFetcher` so a request declaring
+`render` keeps rendering through the pages it paginates over. Both avoided a signature change across
+`walk_pages` and its four helpers, and neither cost the protocol a parameter. Before threading a flag
+down, ask whether a `Fetcher` that behaves differently would say it instead.
+
 ## After the change
 
 The JSON Schema is generated from the model and stamped with `x-generator`, and the definitions
