@@ -2,11 +2,11 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.1.10] - 2026-08-12
 
 ### Fixed
 
-- **A form was always sent as UTF-8, whatever `encoding` said.** RFC-0001 section 3.6 requires the opposite — values in `form` are encoded with the source's `encoding` before percent-encoding — and a site serving a legacy encoding expects its search terms in it. Nothing failed: measured against a GBK host, the search endpoint answered 1,336 bytes and no rows for a UTF-8 body and 3,954 bytes with the novel for the same query as GBK, so the stage returned an empty result rather than an error. A query the named encoding cannot spell, or a codec that does not exist, falls back to the old behaviour rather than failing a stage the caller can still use.
+- **A form was always sent as UTF-8, whatever `encoding` said.** RFC-0001 section 3.6 requires the opposite — values in `form` are encoded with the source's `encoding` before percent-encoding — and a site serving a legacy encoding expects its search terms in it. Nothing failed: measured against a GBK host, the search endpoint answered 1,336 bytes and no rows for a UTF-8 body and 3,954 bytes with the novel for the same query as GBK, so the stage returned an empty result rather than an error. A query the named encoding cannot spell, or a codec that does not exist, falls back to the old behaviour rather than failing a stage the caller can still use. The request body changes, so a recorded search on a source that declares a non-UTF-8 `encoding` has to be re-recorded.
 
 ## [0.1.9] - 2026-08-11
 
@@ -140,6 +140,8 @@ First release. Implements [RFC-0001](docs/0001-source-definition.md) at `spec: 1
 - IDNA2008 is required, not the standard library's codec.
 - Fetching is an extra. A base install validates, resolves and transforms with no HTTP stack.
 
+[0.1.10]: https://github.com/lncrawl/sourcelib/compare/v0.1.9...v0.1.10
+[0.1.9]: https://github.com/lncrawl/sourcelib/compare/v0.1.8...v0.1.9
 [0.1.8]: https://github.com/lncrawl/sourcelib/compare/v0.1.7...v0.1.8
 [0.1.7]: https://github.com/lncrawl/sourcelib/compare/v0.1.6...v0.1.7
 [0.1.6]: https://github.com/lncrawl/sourcelib/compare/v0.1.5...v0.1.6
