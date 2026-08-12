@@ -12,6 +12,7 @@ layer discovers how to reach it.
 from __future__ import annotations
 
 from typing import Any, Mapping, Optional
+from urllib.parse import urlencode
 
 from sourcelib.fetch import Fetched, FetchError
 
@@ -57,6 +58,30 @@ def solver() -> Any:
     return CdpSolver(mode="auto")
 
 
+def _form_body(form: Mapping[str, Any], encoding: Optional[str]) -> Any:
+    """The form as the site expects to read it.
+
+    A source that declares an `encoding` is one whose pages are not UTF-8, and its search form
+    reads what it is sent in that same encoding. Handing the client a mapping encodes it as UTF-8
+    whatever the source said, and the site then searches for mojibake: measured on a GBK host, the
+    endpoint answered 1,336 bytes and no rows for a UTF-8 body and 3,954 bytes with the novel for
+    the same query encoded as GBK. No error either way, which is the part that makes it worth
+    handling rather than documenting.
+
+    Left as a mapping when there is no encoding to apply, so the client keeps its own defaults.
+    """
+    if not encoding or encoding.lower().replace("_", "-") in ("utf-8", "utf8"):
+        return dict(form)
+    try:
+        return urlencode(
+            {k: "" if v is None else str(v) for k, v in form.items()}, encoding=encoding
+        )
+    except (LookupError, UnicodeEncodeError):
+        # An unknown codec, or a query the site's encoding cannot spell. Sending UTF-8 is what
+        # this did before and finds nothing; refusing would fail a stage the caller can still use.
+        return dict(form)
+
+
 class ScraperFetcher:
     """Adapts `scraper.Scraper` to the protocol the fetch engine expects.
 
@@ -89,7 +114,11 @@ class ScraperFetcher:
         if headers:
             options["headers"] = dict(headers)
         if form is not None:
-            options["data"] = dict(form)
+            options["data"] = _form_body(form, encoding)
+            if isinstance(options["data"], str):
+                options.setdefault("headers", {}).setdefault(
+                    "Content-Type", f"application/x-www-form-urlencoded; charset={encoding}"
+                )
         if json is not None:
             options["json"] = json
 

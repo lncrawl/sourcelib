@@ -7,7 +7,7 @@ the adaptation: which arguments reach the layer below, and what comes back.
 import pytest
 
 from sourcelib.fetch import FetchError
-from sourcelib.http import ScraperFetcher, requires_scraper, solver
+from sourcelib.http import ScraperFetcher, _form_body, requires_scraper, solver
 
 
 class FakeResponse:
@@ -201,3 +201,26 @@ class TestBrowserSolver:
 
         monkeypatch.setattr(builtins, "__import__", refuse)
         assert solver() is None
+
+
+class TestFormEncoding:
+    """A form is sent in the source's own encoding, not always UTF-8."""
+
+    def test_a_form_is_encoded_the_way_the_source_reads_it(self):
+        body = _form_body({"keyboard": "梦魇", "show": "title"}, "gbk")
+        assert body == "keyboard=%C3%CE%F7%CA&show=title"
+
+    def test_no_encoding_leaves_the_mapping_for_the_client(self):
+        assert _form_body({"a": "b"}, None) == {"a": "b"}
+
+    def test_utf8_leaves_the_mapping_for_the_client(self):
+        # Naming the default must not change how the request is built.
+        assert _form_body({"a": "梦"}, "utf-8") == {"a": "梦"}
+
+    def test_an_unknown_codec_falls_back_rather_than_failing_the_stage(self):
+        assert _form_body({"a": "梦"}, "no-such-codec") == {"a": "梦"}
+
+    def test_a_query_the_encoding_cannot_spell_falls_back(self):
+        # GBK has no emoji. Sending UTF-8 finds nothing, which is what this did before; refusing
+        # would fail a search the caller could otherwise still run against other sources.
+        assert _form_body({"a": "😀"}, "gbk") == {"a": "😀"}
