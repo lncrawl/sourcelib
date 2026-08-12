@@ -2,6 +2,17 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.11] - 2026-08-12
+
+### Added
+
+- `SOURCELIB_BROWSER=headed` forces the solver to open a window up front, for a run someone is watching.
+
+### Fixed
+
+- `render` reached only a stage's first page. The pages after it came from a plain GET, which a challenged host refuses.
+- A field template naming a sibling declared below it is refused at load time. It rendered empty, and where the field was required every row dropped.
+
 ## [0.1.10] - 2026-08-12
 
 ### Fixed
@@ -140,6 +151,7 @@ First release. Implements [RFC-0001](docs/0001-source-definition.md) at `spec: 1
 - IDNA2008 is required, not the standard library's codec.
 - Fetching is an extra. A base install validates, resolves and transforms with no HTTP stack.
 
+[0.1.11]: https://github.com/lncrawl/sourcelib/compare/v0.1.11...v0.1.11
 [0.1.10]: https://github.com/lncrawl/sourcelib/compare/v0.1.9...v0.1.10
 [0.1.9]: https://github.com/lncrawl/sourcelib/compare/v0.1.8...v0.1.9
 [0.1.8]: https://github.com/lncrawl/sourcelib/compare/v0.1.7...v0.1.8

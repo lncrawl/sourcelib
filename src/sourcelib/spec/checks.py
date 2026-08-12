@@ -7,6 +7,7 @@ is merged. Running them earlier would reject the alias spec that ``extends`` exi
 
 from __future__ import annotations
 
+import re
 from typing import AbstractSet, Any, Dict, Iterator, List, Optional, Tuple
 
 from pydantic import BaseModel
@@ -16,6 +17,9 @@ from sourcelib.spec.model import STAGE_FIELDS, Extractor, ItemList, Request, Sou
 from sourcelib.transform import ANY, LIST, StepError, expand_pipe, validate_pipe
 
 __all__ = ["Problem", "check_resolved", "derived_capabilities"]
+
+#: `{item.<name>}` inside a field template.
+_ITEM_REF = re.compile(r"\{item\.([A-Za-z_][A-Za-z0-9_]*)")
 
 
 class Problem:
@@ -80,6 +84,7 @@ def check_resolved(spec: SourceSpec) -> List[Problem]:
     problems.extend(_check_pipes(spec))
     problems.extend(_check_templates(spec))
     problems.extend(_check_require(spec))
+    problems.extend(_check_item_templates(spec))
     return problems
 
 
@@ -115,6 +120,30 @@ def _check_require(spec: SourceSpec) -> List[Problem]:
                         f"{name!r} is not a declared field, so every row would be dropped",
                     )
                 )
+    return problems
+
+
+def _check_item_templates(spec: SourceSpec) -> List[Problem]:
+    """A field template may only name a sibling declared above it (section 3.8).
+
+    Fields evaluate in declaration order, so a forward reference renders empty. Where the field is
+    one the stage requires, every row then drops and the source reports zero items, which is
+    indistinguishable from a selector that matches nothing.
+    """
+    problems: List[Problem] = []
+    for where, item_list in _item_lists(spec):
+        seen: set = set()
+        for name, declared in (getattr(item_list, "fields", None) or {}).items():
+            if isinstance(declared, str):
+                for referenced in _ITEM_REF.findall(declared):
+                    if referenced not in seen:
+                        problems.append(
+                            Problem(
+                                f"{where}.fields.{name}",
+                                f"names {{item.{referenced}}}, which is not declared above it",
+                            )
+                        )
+            seen.add(name)
     return problems
 
 

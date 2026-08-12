@@ -9,6 +9,7 @@ from sourcelib.fetch import (
     Fetched,
     FetchError,
     RecordedFetcher,
+    RenderingFetcher,
     encode_payload,
     harvest_form,
     run_request,
@@ -807,3 +808,57 @@ class TestPaginateStep:
             count_items=count_rows,
         )
         assert len(pages) == 2
+
+
+class TestRenderingPagination:
+    """A request that renders keeps rendering through its pages.
+
+    `walk_pages` only calls `fetch`, so a challenged host used to render page one and plain-fetch
+    every page after it, which is the combination such a host refuses.
+    """
+
+    class Browser:
+        def __init__(self):
+            self.fetched, self.rendered = [], []
+
+        def fetch(self, method, url, **kwargs):
+            self.fetched.append((method, url))
+            return Fetched(url, rows(2))
+
+        def render(self, url, *, wait_for=None):
+            self.rendered.append((url, wait_for))
+            return Fetched(url, rows(2))
+
+    def test_a_paginated_get_goes_through_the_browser(self):
+        browser = self.Browser()
+        pages, _ = walk_pages(
+            Document.from_html(rows(2), url="https://e/list"),
+            paginate(last=3, url="https://e/list?p={page}"),
+            RenderingFetcher(browser, wait_for=".ready"),
+            context_for(ORIGIN),
+            count_items=count_rows,
+        )
+        assert len(pages) == 3
+        assert browser.fetched == []
+        assert [url for url, _ in browser.rendered] == [
+            "https://e/list?p=2",
+            "https://e/list?p=3",
+        ]
+
+    def test_the_wait_selector_reaches_every_page(self):
+        browser = self.Browser()
+        walk_pages(
+            Document.from_html(rows(2), url="https://e/list"),
+            paginate(last=2, url="https://e/list?p={page}"),
+            RenderingFetcher(browser, wait_for=".ready"),
+            context_for(ORIGIN),
+            count_items=count_rows,
+        )
+        assert browser.rendered == [("https://e/list?p=2", ".ready")]
+
+    def test_a_post_is_left_alone(self):
+        # Nothing paginates over a POST, and rendering one as a GET would drop its body.
+        browser = self.Browser()
+        RenderingFetcher(browser).fetch("POST", "https://e/api", form={"a": "b"})
+        assert browser.fetched == [("POST", "https://e/api")]
+        assert browser.rendered == []

@@ -17,7 +17,14 @@ from pathlib import Path
 from threading import Lock
 from typing import Any, Callable, Collection, Dict, List, Mapping, Optional, Tuple, Union
 
-from sourcelib.fetch import Fetcher, FetchError, run_request, walk_pages
+from sourcelib.fetch import (
+    DEFAULT_WORKERS,
+    Fetcher,
+    FetchError,
+    RenderingFetcher,
+    run_request,
+    walk_pages,
+)
 from sourcelib.hooks import Context, HookRegistry
 from sourcelib.interpolate import render_url
 from sourcelib.models import Chapter, Novel, SearchResult, Volume
@@ -231,6 +238,18 @@ class Interpreter:
         """
         return dict(self._contexts.get(stage) or self.context())
 
+    def _pager(self, request: Any) -> Tuple[Fetcher, int]:
+        """The fetcher pagination should use, and how many pages may be in flight.
+
+        A request that renders has to keep rendering: `walk_pages` only calls `fetch`, so without
+        this the first page comes from the browser and every later one from a plain GET, which is
+        the combination a challenged host refuses. One at a time because each page is a browser
+        page load.
+        """
+        if not getattr(request, "render", False):
+            return self.fetcher, DEFAULT_WORKERS
+        return RenderingFetcher(self.fetcher, getattr(request, "wait_for", None)), 1
+
     def _fetch_for_var(self, request: Any) -> Document:
         return run_request(
             request,
@@ -289,10 +308,11 @@ class Interpreter:
             return count_items(document) > 0
 
         document = self._run("search", stage.request, yields=has_items, query=query)
+        pager, pool = self._pager(stage.request)
         pages, truncated = walk_pages(
             document,
             stage.request.paginate,
-            self.fetcher,
+            pager,
             self.context(query=query),
             count_items=count_items,
             parser=self.spec.parser or DEFAULT_PARSER,
@@ -445,10 +465,11 @@ class Interpreter:
         # empty body has to lose to the next one. Without the predicate the first alternative
         # that merely fetched won, which made the fallback list decorative.
         document = self._run("toc", request, default_url=url, yields=has_items, novel_url=url)
+        pager, pool = self._pager(request)
         pages, truncated = walk_pages(
             document,
             request.paginate,
-            self.fetcher,
+            pager,
             self.context(novel_url=url),
             count_items=count_items,
             parser=self.spec.parser or DEFAULT_PARSER,
@@ -611,10 +632,11 @@ class Interpreter:
             )
         self.vars.begin_chapter(document)
 
+        pager, pool = self._pager(request)
         pages, truncated = walk_pages(
             document,
             request.paginate,
-            self.fetcher,
+            pager,
             context,
             parser=self.spec.parser or DEFAULT_PARSER,
         )

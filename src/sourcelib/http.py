@@ -11,6 +11,7 @@ layer discovers how to reach it.
 
 from __future__ import annotations
 
+import os
 from typing import Any, Mapping, Optional
 from urllib.parse import urlencode
 
@@ -31,6 +32,20 @@ def requires_scraper() -> Any:
     except ImportError as error:  # pragma: no cover - depends on the installed extras
         raise FetchError(_MISSING) from error
     return scraper
+
+
+#: How the browser presents itself, from the environment.
+BROWSER_MODES = ("auto", "headed", "headless")
+
+
+def _requested_mode() -> str:
+    """The solver mode `SOURCELIB_BROWSER` asks for, defaulting to `auto`.
+
+    An unrecognised value falls back rather than raising: a typo in an environment variable must
+    not stop a crawl that never needed a browser at all.
+    """
+    mode = os.environ.get("SOURCELIB_BROWSER", "").strip().lower()
+    return mode if mode in BROWSER_MODES else "auto"
 
 
 def solver() -> Any:
@@ -55,7 +70,12 @@ def solver() -> Any:
     # `auto` runs hidden first and shows a window only when that fails, and only where there is a
     # display to show it on. A headless-only solver can never clear a challenge that wants a person,
     # and a headed-only one spends their attention on the solves that never needed one.
-    return CdpSolver(mode="auto")
+    #
+    # `SOURCELIB_BROWSER=headed` forces the window up front. Unattended, `auto` spends most of its
+    # budget hidden and then waits out the rest for somebody who is not there, so a host that only
+    # a person can clear reads as permanently blocked. That is a measurement about the run, not
+    # about the host, and this is how someone sitting at the machine says so.
+    return CdpSolver(mode=_requested_mode())
 
 
 def _form_body(form: Mapping[str, Any], encoding: Optional[str]) -> Any:

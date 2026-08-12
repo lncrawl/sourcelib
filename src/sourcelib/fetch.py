@@ -27,6 +27,7 @@ __all__ = [
     "Fetched",
     "Fetcher",
     "RecordedFetcher",
+    "RenderingFetcher",
     "encode_payload",
     "harvest_form",
     "run_request",
@@ -119,6 +120,33 @@ class RecordedFetcher:
     def render(self, url: str, *, wait_for: Optional[str] = None) -> Fetched:
         self.calls.append(("RENDER", url))
         return self.fetch("GET", url)
+
+
+class RenderingFetcher:
+    """A Fetcher whose GETs go through the browser.
+
+    `render` is declared on a request, and the pages after the first come from `walk_pages`, which
+    only ever calls `fetch`. Without this a challenged host renders its first page and plain-fetches
+    the rest, which fails on exactly the sites that needed rendering: one measured host served page
+    one and answered every later page with a managed challenge.
+
+    Only a GET is redirected. Nothing paginates over a POST, and turning one into a rendered GET
+    would silently drop its body.
+    """
+
+    __slots__ = ("_inner", "_wait_for")
+
+    def __init__(self, inner: Fetcher, wait_for: Optional[str] = None) -> None:
+        self._inner = inner
+        self._wait_for = wait_for
+
+    def fetch(self, method: str, url: str, **kwargs: Any) -> Fetched:
+        if method.upper() != "GET":
+            return self._inner.fetch(method, url, **kwargs)
+        return self._inner.render(url, wait_for=self._wait_for)
+
+    def render(self, url: str, *, wait_for: Optional[str] = None) -> Fetched:
+        return self._inner.render(url, wait_for=wait_for or self._wait_for)
 
 
 def encode_payload(

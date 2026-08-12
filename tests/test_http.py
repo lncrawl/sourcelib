@@ -7,7 +7,7 @@ the adaptation: which arguments reach the layer below, and what comes back.
 import pytest
 
 from sourcelib.fetch import FetchError
-from sourcelib.http import ScraperFetcher, _form_body, requires_scraper, solver
+from sourcelib.http import ScraperFetcher, _form_body, _requested_mode, requires_scraper, solver
 
 
 class FakeResponse:
@@ -224,3 +224,30 @@ class TestFormEncoding:
         # GBK has no emoji. Sending UTF-8 finds nothing, which is what this did before; refusing
         # would fail a search the caller could otherwise still run against other sources.
         assert _form_body({"a": "😀"}, "gbk") == {"a": "😀"}
+
+
+class TestBrowserMode:
+    """`SOURCELIB_BROWSER` decides how the solver presents itself.
+
+    Unattended, `auto` spends most of its budget hidden and then waits out the rest for a person
+    who is not there, so a host only a person can clear reads as permanently blocked. Forcing
+    `headed` is how someone at the machine says otherwise.
+    """
+
+    def test_auto_is_the_default(self, monkeypatch):
+        monkeypatch.delenv("SOURCELIB_BROWSER", raising=False)
+        assert _requested_mode() == "auto"
+
+    @pytest.mark.parametrize("given", ["headed", "HEADED", " headed "])
+    def test_headed_is_honoured_however_it_is_spelled(self, monkeypatch, given):
+        monkeypatch.setenv("SOURCELIB_BROWSER", given)
+        assert _requested_mode() == "headed"
+
+    def test_headless_is_honoured(self, monkeypatch):
+        monkeypatch.setenv("SOURCELIB_BROWSER", "headless")
+        assert _requested_mode() == "headless"
+
+    def test_anything_else_falls_back_rather_than_failing(self, monkeypatch):
+        # A typo in an environment variable must not stop a crawl that never needed a browser.
+        monkeypatch.setenv("SOURCELIB_BROWSER", "windowed")
+        assert _requested_mode() == "auto"
