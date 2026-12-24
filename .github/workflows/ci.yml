@@ -57,7 +57,7 @@ jobs:
           uv venv /tmp/runtime-only
           uv pip install --python /tmp/runtime-only/bin/python .
           /tmp/runtime-only/bin/python - <<'PY'
-          import sourcelib, sourcelib.core.transform, sourcelib.net.request, sourcelib.tools.trial
+          import sourcelib, sourcelib.core.transform, sourcelib.net.client, sourcelib.tools.trial
           from sourcelib.cli import sourcelib as cli
           assert cli
           print("imports with runtime dependencies only:", sourcelib.__version__)
