@@ -68,7 +68,7 @@ jobs:
       # it cannot reproduce.
       - name: Verify the generated schema is reproducible
         run: |
-          uv run sourcelib schema > /tmp/schema.json
+          uv run sourcelib spec schema > /tmp/schema.json
           uv run python - <<'PY'
           import json
           schema = json.load(open("/tmp/schema.json"))
