@@ -446,4 +446,4 @@ class TestSessionPoints:
         # No wrapper at all when neither point is bound, so nothing pays for a feature it
         # does not use.
         interpreter, site = self.interpreter({})
-        assert interpreter.crawl.fetcher is site
+        assert interpreter.crawl.client.fetcher is site

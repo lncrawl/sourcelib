@@ -2,15 +2,34 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.2.0] - 2026-08-12
+## [0.2.0] - 2026-12-24
 
-A rewrite of the layout and the command line. Nothing about the format changes: `spec: 1` still means what it meant, and no document needs editing.
+A rewrite of the layout, the request engine and the command line. `spec: 1` keeps its meaning and gains a few keys.
+
+### Added
+
+- `*` in a JSON path reads every entry, so `genres.*.name` and `volumes.*.chapters` need no hook.
+- `regex` with `json` decodes the JSON after a match, for data in `window.__DATA__ = {...};`. Works on fields and on item lists.
+- `{page}` in a stage's own request pages a POST, a form or a GET without a separate `paginate.url`.
+- A field of a JSON row may use `css`, `regex`, `attr` and `fallback`. They were ignored.
+
+### Fixed
+
+- Pages after the first now carry the spec's headers and encoding.
+- A chapter-scoped var is no longer shared between chapters downloading in parallel.
+- `renew` works. It was documented and never called.
+- `{chapter.*}` resolves in a chapter field's `const`.
+- A var may use a named pipe, and `{origin}` in its `const`.
+- Placeholders inside a nested `payload` are filled in and validated.
+- `regex` reads the page as served. It read re-serialised markup, so a pattern may now meet an entity such as `&nbsp;` where it met the character.
+- `render` with `post` or `form` is refused at load, since a browser sends no body.
+- A `paginate` that never ends or never advances is refused at load.
 
 ### Changed
 
 - **The package is laid out as a dependency order, and a test enforces it.** Every module has a rank and an import may go down or sideways, never up. Previously `spec/` held the extraction engine while `fetch` and `runtime` sat beside it, so nothing said which way anything pointed and the layout could only be learned by reading all of it. `models` and `core` are rank 0, `spec` is 1, `extract`/`items`/`repository` are 2, `net` 3, `engine` 4, `tools` 5, `cli` 6.
 
-- **Every import path moved.** `sourcelib.runtime` is `sourcelib.engine.interpreter`, `sourcelib.http` is `sourcelib.net.scraper`, `sourcelib.fetch` splits into `sourcelib.net.{protocol,request,paginate,wrappers}`, `sourcelib.registry` is `sourcelib.repository`, `sourcelib.transform` and `sourcelib.interpolate` are `sourcelib.core.{transform,template}`, `sourcelib.spec.{extract,items}` are top-level, and `spec.{loader,resolve,checks}` are `spec.{parse,inherit,validate}`. `Interpreter`, `Registry`, `Novel` and the rest are re-exported from `sourcelib` itself, which is the import worth using.
+- **Every import path moved.** `sourcelib.runtime` is `sourcelib.engine.interpreter`, `sourcelib.http` is `sourcelib.net.scraper`, `sourcelib.fetch` splits into `sourcelib.net.{protocol,client,wrappers}`, `sourcelib.registry` is `sourcelib.repository`, `sourcelib.transform` and `sourcelib.interpolate` are `sourcelib.core.{transform,template}`, `sourcelib.spec.{extract,items}` are top-level, and `spec.{loader,resolve,checks}` are `spec.{parse,inherit,validate}`. `Interpreter`, `Registry`, `Novel` and the rest are re-exported from `sourcelib` itself, which is the import worth using.
 
 - **The command line is click, and its commands are grouped.** `sourcelib spec check|resolve|schema` for documents, `sourcelib run try|search|record|replay` for executing one, and `explain` at the top level because it takes a URL and no spec. `try-search` is `run search`; `check --fixtures` is `run replay`, which it should always have been, since as a flag it ignored `check`'s own arguments. `-C/--root` is now one group option instead of being declared on six commands; `--json` stays on the leaf commands, because scripts pass it last.
 
@@ -27,6 +46,9 @@ A rewrite of the layout and the command line. Nothing about the format changes: 
 - **Emptiness has one definition.** Four modules each had their own and two disagreed about an empty mapping, which now counts as blank everywhere. The one reachable difference is `drop_empty` over a list of JSON objects, which now drops `{}` rather than keeping it. No recording in the definitions repository exercises it: all 104 replay unchanged.
 
 ### Removed
+
+- `{hook: <path>}` as a pipe step. It passed validation and failed on every chapter.
+- `request` on `toc.items` and `toc.volumes`, which nothing read.
 
 - `read_items`, `load_file` and `interpolate.context_for`, which nothing but the tests called. `read_items` was `read_rows` followed by `sort_rows`, which is what the interpreter does directly.
 - `RecordedFetcher` and `ReplayFetcher` are one `net.wrappers.MappingFetcher`. They were near-identical classes in two modules, so a fix to how a replayed response is built reached only one of them.

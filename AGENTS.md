@@ -75,7 +75,7 @@ module to `RANKS` there or its test fails.
 | 2    | `extract.py`    | The extractor engine and the evaluation order                      |
 | 2    | `items.py`      | Row reading, volume assignment, sorting                            |
 | 2    | `repository.py` | A definitions checkout: the folders, the registry, a host's pace   |
-| 3    | `net/`          | `protocol` (the Fetcher seam), `request`, `paginate`, `wrappers`, `scraper` |
+| 3    | `net/`          | `protocol` (the Fetcher seam), `client` (every request and its later pages), `wrappers`, `scraper` |
 | 4    | `engine/`       | `crawl` (per-crawl state), `stages/` one per stage, `interpreter`, `hooks`, `vars`, `report` |
 | 5    | `tools/`        | `trial`, `explain`, `fixtures`, and `render` for both readable forms |
 | 6    | `cli/`          | The click groups                                                    |
@@ -104,6 +104,10 @@ Each of these has already been got wrong once, and none of them failed loudly.
   wherever the termination condition allows, so a worker pool smaller than the declared pace paces
   *slower than the spec asked for*. `while` walks speculatively and must discard anything past the
   first empty page, however tempting the rows on it look, or the chapter list gains a gap.
+- **Chapters download in parallel, so nothing a chapter reads may land on the shared `Crawl`.** Go through
+  `Crawl.for_chapter()`. A chapter-scoped var used to be shared, and one chapter got another's key.
+- **A request goes through `net/client.py`, always.** It is the one place that applies the spec's headers,
+  encoding and `render`. A second path is how pages after the first lost all three.
 - **Evaluation order is normative, not incidental.** `all` resolves before `pipe` so a pipe maps
   element-wise over a list. Swapping them changes what an existing spec means.
 - **A parser wraps fragments and the depth is its choice.** `lxml` adds `<html><body>` and

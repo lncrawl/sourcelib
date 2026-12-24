@@ -320,8 +320,10 @@ class TestValidatePipe:
     def test_parse_html_reopens_a_node_pipe(self):
         assert validate_pipe(["parse_html", "paragraphs"], takes="text") == "html"
 
-    def test_a_hook_step_connects_to_anything(self):
-        assert validate_pipe([{"hook": "hooks/lib/x.py"}, "trim"], takes="node") == "text"
+    def test_a_hook_is_not_a_step(self):
+        # It used to pass here and fail on every chapter, since nothing ever ran one.
+        with pytest.raises(StepError, match="unknown step 'hook'"):
+            validate_pipe([{"hook": "hooks/lib/x.py"}, "trim"], takes="node")
 
     def test_every_registered_step_declares_its_types(self):
         for name, spec in REGISTRY.items():

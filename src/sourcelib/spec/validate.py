@@ -16,12 +16,23 @@ from pydantic import BaseModel
 
 from sourcelib.core.template import TemplateError, allowed_roots, validate_template
 from sourcelib.core.transform import ANY, LIST, StepError, expand_pipe, validate_pipe
-from sourcelib.spec.model import STAGE_FIELDS, Extractor, ItemList, Request, SourceSpec
+from sourcelib.spec.model import (
+    STAGE_FIELDS,
+    Extractor,
+    ItemList,
+    Request,
+    SourceSpec,
+    templates_of,
+)
 
 __all__ = ["Problem", "capabilities", "check_resolved"]
 
 #: `{item.<name>}` inside a field template.
 _ITEM_REF = re.compile(r"\{item\.([A-Za-z_][A-Za-z0-9_]*)")
+
+
+#: Where a template sits, its text, and the placeholder roots legal there.
+Template = tuple[str, str, AbstractSet[str]]
 
 
 class Problem:
@@ -83,6 +94,7 @@ def check_resolved(spec: SourceSpec) -> list[Problem]:
     problems.extend(_check_addresses(spec))
     problems.extend(_check_claims(spec))
     problems.extend(_check_page_order(spec))
+    problems.extend(_check_paginate(spec))
     problems.extend(_check_pipes(spec))
     problems.extend(_check_templates(spec))
     problems.extend(_check_require(spec))
@@ -212,60 +224,52 @@ def _check_one_pipe(
     return []
 
 
-def _templates_of_request(request: Any, path: str, stage: str) -> Iterator[tuple[str, str, Any]]:
+def _templates_of_request(request: Request, path: str, stage: str) -> Iterator[Template]:
     """Every template a request carries, with the roots legal at its position."""
-    roots = allowed_roots(stage)
-    for name in ("get", "post"):
-        value = getattr(request, name, None)
-        if isinstance(value, str):
-            yield f"{path}.{name}", value, roots
-    for name, value in (getattr(request, "payload", None) or {}).items():
-        if isinstance(value, str):
-            yield f"{path}.payload.{name}", value, roots
-    for name, value in (getattr(request, "headers", None) or {}).items():
-        if isinstance(value, str):
-            yield f"{path}.headers.{name}", value, roots
+    paginate = request.paginate
+    # The stage's own request is the first page, so it knows `page` only where the spec states
+    # the number it starts from rather than reading it off the response.
+    paged = paginate is not None and isinstance(paginate.first, int)
+    roots = allowed_roots(stage, paged=paged)
+    for name in ("get", "post", "payload", "headers"):
+        yield from _strings_of(getattr(request, name), f"{path}.{name}", roots)
 
-    paginate = getattr(request, "paginate", None)
     if paginate is not None:
-        if isinstance(paginate.url, str):
-            # A later page is addressed from the one already fetched, so `page` and `request_url`
-            # are in scope here and nowhere else.
-            yield f"{path}.paginate.url", paginate.url, allowed_roots(stage, in_paginate=True)
+        later = allowed_roots(stage, in_paginate=True)
+        yield from _strings_of(paginate.url, f"{path}.paginate.url", later)
         for name in ("first", "last", "next"):
-            value = getattr(paginate, name, None)
+            value = getattr(paginate, name)
             if isinstance(value, Extractor):
                 yield from _templates_of_extractor(value, f"{path}.paginate.{name}", roots)
 
-    for index, alternative in enumerate(getattr(request, "from_", None) or ()):
+    for index, alternative in enumerate(request.from_):
         yield from _templates_of_request(alternative, f"{path}.from[{index}]", stage)
 
 
 def _templates_of_extractor(
-    extractor: Any, path: str, roots: AbstractSet[str]
-) -> Iterator[tuple[str, str, Any]]:
+    extractor: Extractor, path: str, roots: AbstractSet[str]
+) -> Iterator[Template]:
     """A `const` is a template (section 3.4), and `fallback` holds whole extractors."""
-    const = getattr(extractor, "const", None)
-    for suffix, text in _strings_of(const):
-        yield f"{path}.const{suffix}", text, roots
-    for index, alternative in enumerate(getattr(extractor, "fallback", None) or ()):
+    yield from _strings_of(extractor.const, f"{path}.const", roots)
+    for index, alternative in enumerate(extractor.fallback):
         yield from _templates_of_extractor(alternative, f"{path}.fallback[{index}]", roots)
 
 
-def _strings_of(const: Any) -> Iterator[tuple[str, str]]:
-    if isinstance(const, str):
-        yield "", const
-    elif isinstance(const, list):
-        for index, item in enumerate(const):
-            if isinstance(item, str):
-                yield f"[{index}]", item
+def _strings_of(value: Any, path: str, roots: AbstractSet[str]) -> Iterator[Template]:
+    """Every string in *value*, at any depth, with the path to it."""
+    if isinstance(value, str):
+        yield path, value, roots
+    elif isinstance(value, dict):
+        for name, item in value.items():
+            yield from _strings_of(item, f"{path}.{name}", roots)
+    elif isinstance(value, list):
+        for index, item in enumerate(value):
+            yield from _strings_of(item, f"{path}[{index}]", roots)
 
 
-def _templates_of_item_list(
-    item_list: Any, path: str, stage: str
-) -> Iterator[tuple[str, str, Any]]:
+def _templates_of_item_list(item_list: ItemList, path: str, stage: str) -> Iterator[Template]:
     roots = allowed_roots(stage, in_item=True)
-    for name, field in (getattr(item_list, "fields", None) or {}).items():
+    for name, field in item_list.fields.items():
         where = f"{path}.fields.{name}"
         if isinstance(field, str):
             yield where, field, roots
@@ -273,7 +277,7 @@ def _templates_of_item_list(
             yield from _templates_of_extractor(field, where, roots)
 
 
-def _templates_in(spec: SourceSpec) -> Iterator[tuple[str, str, Any]]:
+def _templates_in(spec: SourceSpec) -> Iterator[Template]:
     """Every template in a resolved spec, each with the placeholder roots legal where it sits."""
     # Spec-level headers are sent by every request, in every stage, so only what resolves
     # everywhere may appear in one.
@@ -372,6 +376,34 @@ def _check_page_order(spec: SourceSpec) -> list[Problem]:
             request.name for request in _requests_of(stage) if getattr(request, "name", None)
         )
 
+    return problems
+
+
+def _check_paginate(spec: SourceSpec) -> list[Problem]:
+    """Section 3.7: a walk needs an end, and something that changes from page to page.
+
+    Checked once resolved, since a child may override one key of its base's `paginate`. Without
+    the second rule every later page is a copy of the first, so the chapters repeat.
+    """
+    problems: list[Problem] = []
+    for stage_name in _STAGE_ORDER:
+        request = getattr(getattr(spec, stage_name), "request", None)
+        paginate = request.paginate if request else None
+        if request is None or paginate is None:
+            continue
+        where = f"{stage_name}.request.paginate"
+        if paginate.while_ is None and paginate.last is None and paginate.next is None:
+            problems.append(Problem(where, "must set one of while, last or next"))
+        elif paginate.next is None:
+            templates = [paginate.url] if paginate.url else templates_of(request)
+            if not any(re.search(r"\{\s*page\s*[|}]", text) for text in templates):
+                problems.append(
+                    Problem(
+                        f"{where}.url",
+                        "every page would be the same one: name {page} in url, or in the "
+                        "stage's own request",
+                    )
+                )
     return problems
 
 

@@ -15,7 +15,7 @@ rather than links still produces one.
 
 from __future__ import annotations
 
-import json as jsonlib
+import re
 from collections.abc import Mapping, Sequence
 from typing import Any
 
@@ -24,9 +24,9 @@ from bs4 import Tag
 from sourcelib.core.document import DEFAULT_PARSER, Document
 from sourcelib.core.template import render
 from sourcelib.core.urls import origin_of
-from sourcelib.core.values import is_blank
-from sourcelib.extract import extract, read_json_path, render_const
-from sourcelib.spec.model import Extractor, ItemList
+from sourcelib.core.values import as_list, is_blank
+from sourcelib.extract import extract, json_in, read_json_path
+from sourcelib.spec.model import ItemList
 
 __all__ = ["Row", "assign_volumes", "group_by_size", "read_rows", "sort_rows"]
 
@@ -55,45 +55,28 @@ def _containers(item_list: ItemList, document: Document, parser: str = DEFAULT_P
     path names a string of markup and the selector runs inside what it becomes. Selecting first
     would answer nothing at all, since a JSON body has no node to select in.
     """
-    if item_list.script is not None:
-        return _rows_in_script(item_list, document)
-    if item_list.json_ is not None:
-        data = read_json_path(document.parsed, item_list.json_)
+    if item_list.reads_json:
+        data = read_json_path(_payload(item_list, document), item_list.json_ or "$")
         if item_list.css is not None:
             return _select_in_markup(data, item_list.css, parser)
-        if isinstance(data, list):
-            return list(data)
-        return [data] if data is not None else []
-    if item_list.css is not None:
-        if document.node is None:
-            return []
+        return [row for row in as_list(data) if row is not None]
+    if item_list.css is not None and document.node is not None:
         return list(document.node.select(item_list.css))
     return []
 
 
-def _rows_in_script(item_list: ItemList, document: Document) -> list[Any]:
-    """Rows out of the JSON an element carries (section 3.8).
-
-    A page that renders its list from a payload has no markup to select, and the pair `json` plus
-    `css` already means the opposite: parse markup, then select inside it. So the element is named
-    separately and `json` walks what it holds.
+def _payload(item_list: ItemList, document: Document) -> Any:
+    """The JSON the rows are in: the body, the element `script` names, or what follows `regex`.
 
     Unparseable text yields no rows rather than raising, which is what lets a `from` alternative
     lose to the next one.
     """
-    if document.node is None:
-        return []
-    element = document.node.select_one(item_list.script or "")
-    if element is None:
-        return []
-    try:
-        payload = jsonlib.loads(element.get_text())
-    except ValueError:
-        return []
-    data = read_json_path(payload, item_list.json_ or "$")
-    if isinstance(data, list):
-        return list(data)
-    return [data] if data is not None else []
+    if item_list.script is not None:
+        element = document.node.select_one(item_list.script) if document.node else None
+        return json_in(element.get_text(), item_list.regex) if element else None
+    if item_list.regex is not None:
+        return json_in(document.text, item_list.regex)
+    return document.parsed
 
 
 def _select_in_markup(data: Any, selector: str, parser: str) -> list[Any]:
@@ -130,92 +113,33 @@ def read_rows(
     `require` on the list adds to that, which is how a row is rejected on a field its stage does
     not need: the field's own pipe decides, since a filter step yields nothing when it rejects.
     """
-    kinds = dict(kinds or {})
+    kinds = kinds or {}
+    base = {"vars": {}, **(context or {})}
+    base.setdefault("origin", origin_of(document.url))
     needed = (*required, *item_list.require)
     rows: list[Row] = []
     skipped = 0
 
     for index, container in enumerate(_containers(item_list, document, parser)):
-        scope = container if isinstance(container, Tag) else None
-        json_scope = None if isinstance(container, Tag) else container
-
         fields: dict[str, Any] = {}
+        # Fields are evaluated in declaration order, so a template may name any declared before it.
+        row_context = {**base, "item": fields}
         for name, spec in item_list.fields.items():
-            fields[name] = _read_field(
-                spec, document, scope, json_scope, name, kinds, pipes, fields, context
-            )
+            if isinstance(spec, str):
+                fields[name] = render(spec, row_context)
+            else:
+                fields[name] = extract(
+                    spec, document, container, kinds.get(name), pipes, row_context
+                )
 
         if any(is_blank(fields.get(name)) for name in needed):
             skipped += 1
             continue
 
-        rows.append(Row(fields, node=scope, order=start + index))
+        node = container if isinstance(container, Tag) else None
+        rows.append(Row(fields, node=node, order=start + index))
 
     return rows, skipped
-
-
-def _read_field(
-    spec: Any,
-    document: Document,
-    scope: Any,
-    json_scope: Any,
-    name: str,
-    kinds: Mapping[str, str],
-    pipes: Mapping[str, Any] | None,
-    so_far: Mapping[str, Any],
-    context: Mapping[str, Any] | None = None,
-) -> Any:
-    """One field of one row. A string field is a template over its earlier siblings."""
-    row_context = {
-        **dict(context or {}),
-        "origin": (context or {}).get("origin") or origin_of(document.url),
-        "item": dict(so_far),
-    }
-    row_context.setdefault("vars", {})
-
-    if isinstance(spec, str):
-        # Fields are evaluated in declaration order, so a template may name any field
-        # declared before it.
-        return render(spec, row_context)
-
-    if json_scope is not None:
-        return _read_json_field(spec, json_scope, document, name, kinds, pipes, row_context)
-
-    return extract(
-        spec, document, scope=scope, kind=kinds.get(name), pipes=pipes, context=row_context
-    )
-
-
-def _read_json_field(
-    spec: Extractor,
-    row: Any,
-    document: Document,
-    name: str,
-    kinds: Mapping[str, str],
-    pipes: Mapping[str, Any] | None,
-    context: Mapping[str, Any] | None = None,
-) -> Any:
-    """A row that is a JSON object rather than an element."""
-    if spec.json_ is not None:
-        value: Any = read_json_path(row, spec.json_)
-    elif spec.const is not None:
-        value = render_const(spec.const, context) if context is not None else spec.const
-    else:
-        value = row
-    inner = Document.from_json(value, url=document.url, headers=document.headers)
-    return extract(
-        Extractor.model_validate(
-            {
-                "json": "$",
-                "pipe": spec.pipe,
-                "default": spec.default,
-                "all": spec.all,
-            }
-        ),
-        inner,
-        kind=kinds.get(name),
-        pipes=pipes,
-    )
 
 
 def _document_order(document: Document, *groups: Sequence[Any]) -> list[tuple[int, Any]]:
@@ -310,8 +234,6 @@ def sort_rows(rows: list[Row], item_list: ItemList) -> list[Row]:
 
 
 def _as_number(value: Any) -> float | None:
-    import re
-
     if value is None:
         return None
     match = re.search(r"-?\d+(?:\.\d+)?", str(value))

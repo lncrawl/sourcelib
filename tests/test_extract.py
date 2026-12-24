@@ -359,10 +359,6 @@ class TestPagerCount:
 
 
 class TestErrors:
-    def test_a_template_string_is_not_extractable(self, page):
-        with pytest.raises(ExtractError, match="rendered, not extracted"):
-            extract("{origin}/x", page)
-
     def test_a_css_selector_without_a_document_is_an_error(self):
         with pytest.raises(ExtractError, match="needs a parsed document"):
             read(Document(url="https://example.com/"), css="h1")
@@ -430,3 +426,20 @@ class TestExtractionDoesNotEditTheDocument:
         read(document, all=True, css=".summary", pipe=[{"unwrap": ["span"]}, "text"])
         node = document.node
         assert node is not None and node.select_one(".summary span") is not None
+
+
+class TestEmbeddedJson:
+    PAGE = '<p>x</p><script id="s">var a = 1; window.S = {"n": {"t": "a } b"}, "g": [{"x": 1}, {"x": 2}]};</script>'
+
+    def read(self, **fields):
+        return extract(Extractor.model_validate(fields), Document.from_html(self.PAGE))
+
+    def test_regex_marks_where_the_json_starts(self):
+        assert self.read(regex=r"window\.S\s*=", json="n.t") == "a } b"
+
+    def test_it_reads_inside_a_selected_element(self):
+        assert self.read(css="#s", regex=r"window\.S\s*=", json="g.*.x") == ["1", "2"]
+
+    def test_a_missing_marker_or_broken_json_yields_nothing(self):
+        assert self.read(regex="nowhere", json="n") is None
+        assert self.read(regex=r"var a", json="$") is None

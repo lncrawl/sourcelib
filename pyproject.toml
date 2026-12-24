@@ -42,7 +42,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-fetch = ["lncrawl-scraper~=1.9"]
+fetch = ["lncrawl-scraper~=1.9,>=1.9.1"]
 
 [project.scripts]
 sourcelib = "sourcelib.cli:main"

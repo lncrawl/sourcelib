@@ -13,7 +13,7 @@ from __future__ import annotations
 import copy
 import json as jsonlib
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 from urllib.parse import urljoin
 
@@ -29,6 +29,7 @@ __all__ = [
     "ExtractError",
     "default_pipe",
     "extract",
+    "json_in",
     "read_json_path",
     "render_const",
 ]
@@ -71,25 +72,54 @@ def read_json_path(data: Any, path: str) -> Any:
     """Read a dotted path out of already-parsed JSON.
 
     ``$`` denotes the whole body, which is how an API returning a bare array at the top level
-    is selected from. A segment that is all digits indexes a list.
+    is selected from. A segment that is all digits indexes a list. ``*`` reads the rest of the
+    path out of every entry and answers one flat list, which is how names come out of a list of
+    objects.
     """
-    if path in ("", "$"):
-        return data
-
     current = data
-    for segment in path.split("."):
-        if segment == "$" or current is None:
-            continue
+    segments = [segment for segment in path.split(".") if segment not in ("", "$")]
+    for index, segment in enumerate(segments):
+        if segment == "*":
+            entries = current.values() if isinstance(current, Mapping) else current
+            if not isinstance(entries, Iterable) or isinstance(entries, str):
+                return None
+            rest = ".".join(segments[index + 1 :])
+            found: list[Any] = []
+            for value in (read_json_path(entry, rest) for entry in entries):
+                if isinstance(value, list):
+                    found.extend(value)
+                elif value is not None:
+                    found.append(value)
+            return found
         if isinstance(current, Mapping):
             current = current.get(segment)
-        elif isinstance(current, (list, tuple)):
-            if not segment.lstrip("-").isdigit():
-                return None
-            index = int(segment)
-            current = current[index] if -len(current) <= index < len(current) else None
+        elif isinstance(current, list) and segment.lstrip("-").isdigit():
+            position = int(segment)
+            current = current[position] if -len(current) <= position < len(current) else None
         else:
             return None
     return current
+
+
+def json_in(text: str, pattern: str | None = None) -> Any:
+    """The JSON value in *text*, or None.
+
+    With *pattern*, decoding starts where the match ends and stops where the value does, which is
+    how a payload is read out of a statement such as ``window.__DATA__ = {...};``. The end is the
+    decoder's to find: a pattern looking for the closing brace stops early at one in the prose.
+    """
+    try:
+        if pattern is None:
+            return jsonlib.loads(text)
+        match = re.search(pattern, text)
+        if match is None:
+            return None
+        start = match.end()
+        while start < len(text) and text[start].isspace():
+            start += 1
+        return jsonlib.JSONDecoder().raw_decode(text, start)[0]
+    except ValueError:
+        return None
 
 
 def default_pipe(kind: str | None, value_is_text: bool) -> list[Any]:
@@ -129,14 +159,6 @@ def _pipe_wants_node(
     return _consumes_node(list(steps))
 
 
-def _select(document: Document, selector: str, want_all: bool) -> list[Tag] | Tag | None:
-    if document.node is None:
-        raise ExtractError("a css selector needs a parsed document")
-    if want_all:
-        return document.node.select(selector)
-    return document.node.select_one(selector)
-
-
 def _attribute(node: Any, names: str | Sequence[str]) -> Any:
     """Read `text`, `html`, `outer_html` or the first present attribute."""
     wanted = [names] if isinstance(names, str) else list(names)
@@ -157,83 +179,71 @@ def _attribute(node: Any, names: str | Sequence[str]) -> Any:
 
 
 def _resolve_source(spec: Extractor, document: Document, scope: Any) -> Any:
-    """Step 1 of section 4.1: produce the raw value or node, before `all` and `attr`."""
+    """Step 1 of section 4.1: produce the raw value or node, before `attr`."""
     if spec.const is not None:
         return spec.const
-
     if spec.header is not None:
         return document.headers.get(spec.header.lower())
 
-    node: Any = scope if scope is not None else document.node
+    if scope is not None and not isinstance(scope, Tag):
+        return _from_json_row(spec, scope)
 
-    if spec.css is not None:
-        selected = (
-            _select(document, spec.css, spec.all)
-            if scope is None
-            else _select_within(scope, spec.css, spec.all)
-        )
-        node = selected
-        if node is None or (isinstance(node, list) and not node):
-            return [] if spec.all else None
+    node = document.node if scope is None else scope
+    if spec.css is None:
+        if spec.json_ is not None:
+            data = document.parsed if spec.regex is None else json_in(document.text, spec.regex)
+            return read_json_path(data, spec.json_)
+        if spec.regex is not None:
+            # The document's *raw* text, not its extracted text: a pattern often reads an
+            # attribute or a JavaScript literal, neither of which survives get_text().
+            return _match(spec, document.text if scope is None else str(scope))
+        return node
 
-    if spec.json_ is not None:
-        return _read_json(node, spec, document)
-
-    if spec.regex is not None:
-        return _read_regex(node, spec, document)
-
-    return node
-
-
-def _select_within(scope: Any, selector: str, want_all: bool) -> Any:
-    if not isinstance(scope, Tag):
-        raise ExtractError("a css selector needs a node in scope")
-    return scope.select(selector) if want_all else scope.select_one(selector)
-
-
-def _read_json(node: Any, spec: Extractor, document: Document) -> Any:
-    path = spec.json_ or ""
-    if spec.css is not None:
-        # The selector named which script carries the data; read inside it.
-        nodes = node if isinstance(node, list) else [node]
-        values = []
-        for one in nodes:
-            if one is None:
-                continue
-            try:
-                values.append(read_json_path(jsonlib.loads(one.get_text()), path))
-            except ValueError:
-                values.append(None)
-        return values if spec.all else (values[0] if values else None)
-
-    data = document.parsed if not isinstance(node, (dict, list)) else node
-    return read_json_path(data, path)
-
-
-def _read_regex(node: Any, spec: Extractor, document: Document) -> Any:
-    pattern = re.compile(spec.regex or "")
-
-    def read(text: str) -> str | None:
-        match = pattern.search(text)
-        if match is None:
-            return None
-        return match.group(1) if pattern.groups else match.group(0)
-
-    if spec.css is not None:
-        nodes = node if isinstance(node, list) else [node]
-        values = [read(n.get_text()) for n in nodes if n is not None]
-        return values if spec.all else (values[0] if values else None)
-
-    # The document's *raw* text, not its extracted text: a pattern often reads an attribute
-    # or a JavaScript literal, neither of which survives get_text().
-    source = str(node) if isinstance(node, Tag) else document.text
+    if node is None:
+        raise ExtractError("a css selector needs a parsed document")
     if spec.all:
-        return [m.group(1) if pattern.groups else m.group(0) for m in pattern.finditer(source)]
-    return read(source)
+        return [_inside(spec, found) for found in node.select(spec.css)]
+    found = node.select_one(spec.css)
+    return None if found is None else _inside(spec, found)
+
+
+def _inside(spec: Extractor, element: Tag) -> Any:
+    """What `json` or `regex` reads in the element `css` selected."""
+    if spec.json_ is not None:
+        return read_json_path(json_in(element.get_text(), spec.regex), spec.json_)
+    if spec.regex is not None:
+        return _match(spec, element.get_text(), want_all=False)
+    return element
+
+
+def _from_json_row(spec: Extractor, row: Any) -> Any:
+    """A source read from a row that is a JSON value (section 3.8).
+
+    `json` reads the row first and `css` selects in what it named, the reading an `ItemList`
+    already gives the pair, since a JSON value has no element to select in.
+    """
+    value = row if spec.json_ is None else read_json_path(row, spec.json_)
+    if spec.css is None and spec.regex is None:
+        return value
+    text = value if isinstance(value, str) else jsonlib.dumps(value, ensure_ascii=False)
+    if spec.css is None:
+        return None if value is None else _match(spec, text)
+    node = Document.from_html(text if value is not None else "").node
+    inner = spec.model_copy(update={"json_": None})
+    return _resolve_source(inner, Document(node=node, text=text), None)
+
+
+def _match(spec: Extractor, text: str, want_all: bool | None = None) -> Any:
+    pattern = re.compile(spec.regex or "")
+    group = 1 if pattern.groups else 0
+    if spec.all if want_all is None else want_all:
+        return [match.group(group) for match in pattern.finditer(text)]
+    match = pattern.search(text)
+    return match.group(group) if match else None
 
 
 def extract(
-    spec: Extractor | str,
+    spec: Extractor,
     document: Document,
     scope: Any = None,
     kind: str | None = None,
@@ -245,13 +255,12 @@ def extract(
     ``source``, then ``all``, then ``attr``, then ``pipe``, then ``default``, then each
     ``fallback`` in turn. *kind* selects the default pipe and whether the value is a URL.
 
+    *scope* is the row being read, an element or a JSON value, and None reads the document.
+
     *context* is what a ``const`` renders against (section 3.4). Without it a ``const`` is
     returned verbatim, which is right for a caller that has no crawl to read from, such as
     reading a page number off the first page.
     """
-    if isinstance(spec, str):
-        raise ExtractError("a template-valued field is rendered, not extracted")
-
     value = _resolve_source(spec, document, scope)
     if spec.const is not None and context is not None:
         value = render_const(value, context)
