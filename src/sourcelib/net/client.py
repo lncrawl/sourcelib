@@ -1,4 +1,4 @@
-"""Performing a stage's requests, per RFC-0001 sections 3.6 and 3.7.
+"""Performing a stage's requests, per format section 6.
 
 One object owns what every request of a crawl shares: the fetcher, the parser, the spec's headers
 and its encoding. The stages used to pass those along one by one, and each forgot a different one,
@@ -121,7 +121,7 @@ class Client:
         documents: Mapping[str, Document],
         default_url: str | None,
     ) -> Document:
-        """Perform once, and once more if a var the request used declares `renew` (section 3.5)."""
+        """Perform once, and once more if a var the request used declares `renew` (section 5.5)."""
         used: dict[str, Any] = {}
         variables = context.get("vars") or {}
         tracked = {**context, "vars": _Recorder(variables, used)}

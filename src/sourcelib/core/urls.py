@@ -16,7 +16,9 @@ def origin_of(url: str) -> str:
 
 
 def normalise_host(url: str) -> str:
-    """The host of *url* in the one form every implementation must agree on (RFC-0001 8.1).
+    """The host of *url* in the one form every implementation must agree on.
+
+    Repository contract section 1.
 
     Lowercase, no scheme, userinfo, port, trailing slash or leading ``www.``, IDNA2008 A-label.
     The layout rests on this deriving the same filename everywhere, so it is never inlined.

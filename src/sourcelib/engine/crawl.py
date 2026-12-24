@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from sourcelib.core.document import DEFAULT_PARSER, Document
+from sourcelib.core.template import placeholders_in
 from sourcelib.core.urls import origin_of
 from sourcelib.engine.hooks import Context, HookRegistry
 from sourcelib.engine.report import Report
@@ -25,7 +26,7 @@ from sourcelib.spec.model import Extractor, ItemList, Request, SourceSpec
 
 __all__ = ["KINDS", "Crawl"]
 
-#: The row and novel fields whose name selects a default pipe (section 6.4).
+#: The row and novel fields whose name selects a default pipe (section 8.8).
 KINDS = {name: name for name in ("title", "cover", "authors", "tags", "synopsis", "url", "body")}
 
 
@@ -53,12 +54,23 @@ class Crawl:
         # `ctx.session` is the unwrapped fetcher: a `check_response` hook making its own request
         # would otherwise be diagnosed by itself.
         self.ctx = Context(fetcher, spec, self.vars)
-        self.client = Client(
-            self._session_fetcher(fetcher),
+        session = self._session_fetcher(fetcher)
+        self.client = self._client(session, spec.headers)
+        # A header built from a var cannot go with the request that var is read from.
+        plain = {
+            name: value
+            for name, value in spec.headers.items()
+            if not any(path.startswith("vars.") for path, _ in placeholders_in(value))
+        }
+        self._var_client = self._client(session, plain)
+
+    def _client(self, fetcher: Fetcher, headers: Mapping[str, str]) -> Client:
+        return Client(
+            fetcher,
             parser=self.parser,
-            headers=spec.headers,
-            encoding=spec.encoding,
-            pipes=spec.pipes,
+            headers=headers,
+            encoding=self.spec.encoding,
+            pipes=self.spec.pipes,
         )
 
     @classmethod
@@ -113,7 +125,7 @@ class Crawl:
         return view
 
     def _fetch_for_var(self, request: Request) -> Document:
-        return self.client.fetch(request, {"origin": self.origin, "vars": {}})
+        return self._var_client.fetch(request, {"origin": self.origin, "vars": {}})
 
     def context(self, stage: str) -> dict[str, Any]:
         return self.contexts.get(stage) or {"origin": self.origin, "vars": self.vars}
@@ -134,7 +146,8 @@ class Crawl:
         if function is not None:
             # A request hook replaces the whole fetch, which is how a site speaking a protocol
             # nothing here models still produces a document.
-            document = function(default_url or "", hook_ctx)
+            # A search has no address of its own to pass, so it passes what is being looked for.
+            document = function(default_url or placeholders.get("query", ""), hook_ctx)
         else:
             document = self.client.fetch(
                 request or Request(), context, self.documents, default_url, yields

@@ -1,4 +1,4 @@
-"""Requests and pagination, per RFC-0001 sections 3.6 and 3.7."""
+"""Requests and pagination, per format section 6."""
 
 import time
 
@@ -344,7 +344,7 @@ class TestPaginateCount:
         assert len(pages) == 1 and fetcher.calls == []
 
     def test_concurrent_pages_are_assembled_by_index_not_completion(self):
-        # RFC-0001 section 4.5: assembling by completion would number chapters differently on
+        # Format section 10.1: assembling by completion would number chapters differently on
         # every run, and the numbering is what the rest of the system stores.
         first = Document.from_html('<div id="p"><a>6</a></div>' + rows(1, 1), url="https://e/list")
         fetcher = MappingFetcher({f"https://e/list?page={n}": rows(1, n) for n in range(2, 7)})
@@ -671,7 +671,7 @@ class TestPageSequence:
 
 
 class TestNumberedPagesKeepTheirOrder:
-    """Concurrent pagination MUST preserve page order (RFC-0001 section 4.5).
+    """Concurrent pagination MUST preserve page order (format section 10.1).
 
     Chapter numbering is what a consumer stores and compares, so ordering by completion would
     renumber a library on every run. This was untested for numbered walks: a test that asserted the

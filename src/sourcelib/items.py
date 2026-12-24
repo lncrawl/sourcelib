@@ -1,4 +1,4 @@
-"""Reading a repeated structure, per RFC-0001 section 3.8.
+"""Reading a repeated structure, per format section 7.2.
 
 Three rules here each remove a hook, and each is easy to implement in a way that looks right
 and loses data.
@@ -22,10 +22,10 @@ from typing import Any
 from bs4 import Tag
 
 from sourcelib.core.document import DEFAULT_PARSER, Document
-from sourcelib.core.template import render
+from sourcelib.core.template import placeholders_in, render, render_url
 from sourcelib.core.urls import origin_of
 from sourcelib.core.values import as_list, is_blank
-from sourcelib.extract import extract, json_in, read_json_path
+from sourcelib.extract import URL_FIELDS, absolutise, extract, json_in, read_json_path
 from sourcelib.spec.model import ItemList
 
 __all__ = ["Row", "assign_volumes", "group_by_size", "read_rows", "sort_rows"]
@@ -51,7 +51,7 @@ class Row:
 def _containers(item_list: ItemList, document: Document, parser: str = DEFAULT_PARSER) -> list[Any]:
     """The row containers, from a selector or a JSON path.
 
-    `json` is read first, because `json` with `css` means parse then select (section 3.8): the
+    `json` is read first, because `json` with `css` means parse then select (section 7.2): the
     path names a string of markup and the selector runs inside what it becomes. Selecting first
     would answer nothing at all, since a JSON body has no node to select in.
     """
@@ -126,7 +126,7 @@ def read_rows(
         row_context = {**base, "item": fields}
         for name, spec in item_list.fields.items():
             if isinstance(spec, str):
-                fields[name] = render(spec, row_context)
+                fields[name] = _from_template(spec, row_context, kinds.get(name), document.url)
             else:
                 fields[name] = extract(
                     spec, document, container, kinds.get(name), pipes, row_context
@@ -140,6 +140,22 @@ def read_rows(
         rows.append(Row(fields, node=node, order=start + index))
 
     return rows, skipped
+
+
+def _from_template(template: str, context: Mapping[str, Any], kind: str | None, base: str) -> Any:
+    """A field built from its earlier siblings, or None where one of them came out empty.
+
+    None rather than an error, so a row missing the identifier its address is built from is skipped
+    like any other row without a `url`, instead of ending the crawl.
+    """
+    siblings = context["item"]
+    for path, _ in placeholders_in(template):
+        root, _, name = path.partition(".")
+        if root == "item" and is_blank(siblings.get(name)):
+            return None
+    if kind in URL_FIELDS:
+        return absolutise(render_url(template, context), base)
+    return render(template, context)
 
 
 def _document_order(document: Document, *groups: Sequence[Any]) -> list[tuple[int, Any]]:
@@ -191,7 +207,7 @@ def assign_volumes(
             titles[current] = str(heading.get("title") or "") if heading else ""
             continue
         row = chapter_nodes.get(id(element))
-        # A `volume` field on the row itself wins over position (section 3.8).
+        # A `volume` field on the row itself wins over position (section 7.2).
         if row is not None and row.get("volume") is None:
             row.fields["volume"] = max(current, 1)
 

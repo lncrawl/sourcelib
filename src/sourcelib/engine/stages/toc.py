@@ -64,7 +64,10 @@ def _headings(
     crawl: Crawl, page: Document, stage: Any, page_rows: list[Row], seen: dict[int, str]
 ) -> dict[int, str]:
     """Volume headings on one page, renumbered past the volumes earlier pages produced."""
-    heading_rows, _ = crawl.rows(stage.volumes, page)
+    # An over-broad selector here has no `url` to fail on, so it would add untitled volumes.
+    needed = ("title",) if "title" in stage.volumes.fields else ()
+    heading_rows, skipped = crawl.rows(stage.volumes, page, needed)
+    crawl.report.skip("toc.volumes", skipped)
     found = assign_volumes(page, stage.items, stage.volumes, page_rows, heading_rows)
     offset = max(seen) if seen else 0
     shifted: dict[int, str] = {}

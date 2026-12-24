@@ -723,7 +723,7 @@ wheels = [
 
 [[package]]
 name = "lncrawl-sourcelib"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "." }
 dependencies = [
     { name = "beautifulsoup4" },
@@ -732,6 +732,8 @@ dependencies = [
     { name = "lxml" },
     { name = "pydantic" },
     { name = "pyyaml" },
+    { name = "soupsieve", version = "2.10", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11.5'" },
+    { name = "soupsieve", version = "4.1.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11.5'" },
 ]
 
 [package.optional-dependencies]
@@ -758,6 +760,7 @@ requires-dist = [
     { name = "lxml", specifier = ">=5.0" },
     { name = "pydantic", specifier = ">=2.7" },
     { name = "pyyaml", specifier = ">=6.0" },
+    { name = "soupsieve", specifier = ">=2.5" },
 ]
 provides-extras = ["fetch"]
 

@@ -1,15 +1,17 @@
-"""Requirements on a resolved spec, per RFC-0001 sections 3.2, 3.3 and 3.6."""
+"""Requirements on a resolved spec, per format section 3.7."""
 
 import pytest
 
 from sourcelib.spec.parse import load_document
 from sourcelib.spec.validate import Problem, capabilities, check_resolved
 
+ROWS = {"css": "a", "fields": {"url": {"attr": "href"}}}
+
 SERVABLE = {
     "spec": 1,
     "base_url": "https://example.com/",
     "novel": {"title": {"css": "h1"}},
-    "toc": {"request": {"page": "novel"}, "items": {"css": "a"}},
+    "toc": {"request": {"page": "novel"}, "items": ROWS},
     "chapter": {"body": {"css": "#content"}},
 }
 
@@ -85,7 +87,7 @@ class TestHooksSatisfy:
             "spec": 1,
             "base_url": "https://example.com/",
             "novel": {"title": {"css": "h1"}},
-            "toc": {"request": {"page": "novel"}, "items": {"css": "a"}},
+            "toc": {"request": {"page": "novel"}, "items": ROWS},
             "hooks": {"novel.cover": "hooks/sites/example.com.py"},
         }
         assert [p.field for p in check_resolved(load_document(document))] == ["chapter.body"]
@@ -101,7 +103,7 @@ class TestAddresses:
         )
 
     def test_toc_must_declare_an_address(self):
-        assert "toc.request" in problems(toc={"items": {"css": "a"}})
+        assert "toc.request" in problems(toc={"items": ROWS})
 
     def test_chapter_may_carry_only_pagination(self):
         # Its address is the URL the table of contents captured.
@@ -121,7 +123,7 @@ class TestAddresses:
     def test_a_hooked_request_needs_no_address(self):
         assert (
             problems(
-                toc={"items": {"css": "a"}},
+                toc={"items": ROWS},
                 hooks={"toc.request": "hooks/sites/example.com.py"},
             )
             == []
@@ -133,7 +135,7 @@ class TestClaims:
         assert "can_search" in problems(can_search=True)
 
     def test_can_search_true_with_a_search_stage_is_fine(self):
-        assert problems(can_search=True, search={"request": {"get": "u"}, "css": ".r"}) == []
+        assert problems(can_search=True, search={"request": {"get": "u"}, **ROWS}) == []
 
     def test_can_search_false_is_always_allowed(self):
         # An off switch for a child inheriting a search endpoint that has broken.
@@ -186,7 +188,7 @@ class TestProblem:
 
 
 class TestPageOrder:
-    """Section 3.6: a `page` must name a request that has already run when it is evaluated."""
+    """Section 6.7: a `page` must name a request that has already run when it is evaluated."""
 
     def test_reusing_the_novel_page_for_the_toc_is_fine(self):
         assert problems() == []
@@ -203,7 +205,7 @@ class TestPageOrder:
 
     def test_an_alternative_inside_from_is_checked_too(self):
         found = problems(
-            toc={"request": {"from": [{"page": "chapter"}]}, "items": {"css": "a"}},
+            toc={"request": {"from": [{"page": "chapter"}]}, "items": ROWS},
         )
         assert "toc.request.page" in found
 
@@ -214,14 +216,14 @@ class TestPageOrder:
         assert (
             problems(
                 novel={"request": {"name": "landing"}, "title": {"css": "h1"}},
-                toc={"request": {"page": "landing"}, "items": {"css": "a"}},
+                toc={"request": {"page": "landing"}, "items": ROWS},
             )
             == []
         )
 
 
 class TestPipesAreChecked:
-    """Section 6: a step a pipe names must exist, and consecutive steps must connect.
+    """Section 8.2: a step a pipe names must exist, and consecutive steps must connect.
 
     `validate_pipe` could always say both. Until this ran on a resolved spec, a misspelled
     step passed validation and raised once per chapter mid-crawl.
@@ -333,7 +335,7 @@ class TestRequireNamesAField:
 
 
 class TestTemplatesAreChecked:
-    """Section 4.2: both sets are closed, and a name out of scope is a load-time error.
+    """Section 5.2: both sets are closed, and a name out of scope is a load-time error.
 
     Nothing called the validator, so all three of these passed `check` and were discovered by a
     crawl fetching the wrong page.
@@ -341,7 +343,7 @@ class TestTemplatesAreChecked:
 
     def test_an_unknown_placeholder_is_refused(self):
         assert "toc.request.get" in problems(
-            toc={"request": {"get": "{origin}/{novel_titel}"}, "items": {"css": "a"}}
+            toc={"request": {"get": "{origin}/{novel_titel}"}, "items": ROWS}
         )
 
     def test_an_unknown_filter_is_refused(self):
@@ -350,13 +352,13 @@ class TestTemplatesAreChecked:
         )
 
     def test_a_placeholder_out_of_its_stage_is_refused(self):
-        found = problems(toc={"request": {"get": "{origin}/s?q={query}"}, "items": {"css": "a"}})
+        found = problems(toc={"request": {"get": "{origin}/s?q={query}"}, "items": ROWS})
         assert "toc.request.get" in found
 
     def test_query_is_legal_in_a_search_request(self):
         assert (
             problems(
-                search={"request": {"get": "{origin}/s?q={query|urlencode}"}, "css": "a"},
+                search={"request": {"get": "{origin}/s?q={query|urlencode}"}, **ROWS},
             )
             == []
         )
@@ -367,11 +369,11 @@ class TestTemplatesAreChecked:
                 "page": "novel",
                 "paginate": {"last": 5, "url": "{novel_url}/page-{page}"},
             },
-            "items": {"css": "a"},
+            "items": ROWS,
         }
         assert problems(toc=paged) == []
         assert "toc.request.get" in problems(
-            toc={"request": {"get": "{origin}/{page}"}, "items": {"css": "a"}}
+            toc={"request": {"get": "{origin}/{page}"}, "items": ROWS}
         )
 
     def test_item_is_legal_only_inside_an_item_list(self):
@@ -421,3 +423,54 @@ class TestTemplatesAreChecked:
         )
         assert "search.request.payload.q" in found
         assert "search.request.headers.X-Token" in found
+
+
+class TestRefusedAtLoad:
+    """Mistakes that are wrong on every page, so a crawl is the worst place to learn of them."""
+
+    def test_a_user_agent_is_refused_wherever_it_is_declared(self):
+        assert "headers.User-Agent" in problems(headers={"User-Agent": "x"})
+        chapter = {"request": {"headers": {"user-agent": "x"}}, "body": {"css": "p"}}
+        assert "chapter.request.headers.user-agent" in problems(chapter=chapter)
+
+    def test_a_request_name_is_unique_and_never_a_stage(self):
+        named = {"request": {"get": "{origin}/a", "name": "landing"}, "title": {"css": "h1"}}
+        chapter = {"request": {"get": "{origin}/b", "name": "landing"}, "body": {"css": "p"}}
+        assert "chapter.request.name" in problems(novel=named, chapter=chapter)
+        chapter["request"]["name"] = "novel"
+        assert "chapter.request.name" in problems(chapter=chapter)
+
+    def test_a_template_naming_an_undeclared_var_is_refused(self):
+        chapter = {"request": {"get": "{origin}/{vars.token}"}, "body": {"css": "p"}}
+        assert "chapter.request.get" in problems(chapter=chapter)
+        assert problems(chapter=chapter, vars={"token": {"css": "i"}}) == []
+
+    @pytest.mark.parametrize("body", [{"css": "p[["}, {"regex": "("}])
+    def test_a_selector_or_pattern_must_parse(self, body):
+        assert f"chapter.body.{next(iter(body))}" in problems(chapter={"body": body})
+
+    @pytest.mark.parametrize(
+        "step",
+        [
+            {"paragraphs": {"blocks": ["p"]}},
+            {"replace": {"pattern": "a", "to": "b"}},
+            {"regex": "("},
+            {"trim": "x"},
+            "regex",
+            "strip_prefix",
+        ],
+    )
+    def test_a_step_argument_must_fit_its_step(self, step):
+        body = {"css": "p", "attr": "text", "pipe": [step]}
+        assert "chapter.body.pipe" in problems(chapter={"body": body})
+
+    def test_a_named_pipe_cannot_take_a_steps_name(self):
+        assert "pipes.trim" in problems(pipes={"trim": ["lower"]})
+
+    def test_a_list_needs_rows_and_a_url(self):
+        def toc(**items):
+            return problems(toc={"request": {"page": "novel"}, "items": items})
+
+        assert "toc.items" in toc(fields={"url": {"attr": "href"}})
+        assert "toc.items.fields" in toc(css="a", fields={"title": {}})
+        assert "toc.items.sort_by" in toc(**ROWS, sort_by="number")

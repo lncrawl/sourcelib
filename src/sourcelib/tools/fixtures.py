@@ -4,7 +4,7 @@ Not a substitute for a live run: a recorded page eventually stops resembling the
 green fixture suite can mask a dead source. Fixtures test the spec; only a live run tests the
 site.
 
-RFC-0001 leaves the format to the implementation, so it is one gzipped JSON document per host.
+The repository contract leaves this format to the implementation, so it is one gzipped JSON document per host.
 """
 
 from __future__ import annotations

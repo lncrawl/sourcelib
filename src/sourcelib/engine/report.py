@@ -1,6 +1,6 @@
 """What a run failed on, and what it noticed but did not fail on.
 
-Failure is uneven by design (RFC-0001 section 4.4). A missing title or an empty chapter list is
+Failure is uneven by design (format section 10.2). A missing title or an empty chapter list is
 an error; a missing cover, author, tag list or synopsis is a warning, because real pages omit
 them often enough that failing would reject working sources.
 """

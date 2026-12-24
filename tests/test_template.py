@@ -1,4 +1,4 @@
-"""Template interpolation, per RFC-0001 section 4.2."""
+"""Template interpolation, per format section 5."""
 
 import pytest
 from helpers import context_for
@@ -74,7 +74,7 @@ class TestFilters:
 
 class TestScope:
     def test_origin_and_vars_are_available_everywhere(self):
-        for stage in ("search", "novel", "toc", "chapter", "login", "var"):
+        for stage in ("search", "novel", "toc", "chapter", "var"):
             assert {"origin", "vars"} <= allowed_roots(stage)
 
     def test_query_belongs_to_search(self):
@@ -96,10 +96,6 @@ class TestScope:
     def test_item_needs_an_item_list(self):
         assert "item" not in allowed_roots("toc")
         assert "item" in allowed_roots("toc", in_item=True)
-
-    def test_credentials_belong_to_login_only(self):
-        assert {"username", "password"} <= allowed_roots("login")
-        assert "password" not in allowed_roots("chapter")
 
     def test_a_var_request_gets_only_the_session_scoped_roots(self):
         # It outlives every per-novel and per-chapter value.
@@ -138,7 +134,7 @@ class TestValidate:
 
     def test_every_documented_root_is_reachable_from_some_scope(self):
         reachable = set()
-        for stage in ("search", "novel", "toc", "chapter", "login", "var"):
+        for stage in ("search", "novel", "toc", "chapter", "var"):
             reachable |= allowed_roots(stage, in_paginate=True, in_item=True)
         assert reachable == set(PLACEHOLDER_ROOTS)
 
@@ -195,10 +191,10 @@ class TestRender:
 
 
 class TestClosedSets:
-    def test_the_filter_set_is_exactly_what_the_rfc_names(self):
+    def test_the_filter_set_is_exactly_what_the_format_names(self):
         assert set(FILTERS) == {"plus", "urlencode", "urlencode_plus", "lower", "slug"}
 
-    def test_the_placeholder_set_is_exactly_what_the_rfc_names(self):
+    def test_the_placeholder_set_is_exactly_what_the_format_names(self):
         assert set(PLACEHOLDER_ROOTS) == {
             "origin",
             "vars",
@@ -208,8 +204,6 @@ class TestClosedSets:
             "page",
             "chapter",
             "item",
-            "username",
-            "password",
         }
 
 

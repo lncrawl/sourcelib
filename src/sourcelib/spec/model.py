@@ -1,10 +1,10 @@
-"""The source definition model, as defined by RFC-0001 section 3.
+"""The source definition model, as defined by format section 3.
 
 Two rules shape every validator here.
 
 Field descriptions are load-bearing. They become the JSON Schema's ``description``, which
 is what supplies editor hover text and autocompletion and what a model reads to write a
-spec without being taught the format. RFC-0001 section 3 requires them here rather than in
+spec without being taught the format. Format section 3 requires them here rather than in
 comments for that reason.
 
 And validation splits by whether inheritance could satisfy the rule. A constraint that is
@@ -45,7 +45,7 @@ UrlTemplate = str
 HookPoint = str
 
 #: Every stage and the field names it defines. Hook points are derived from this rather
-#: than listed separately, so the two can never disagree (RFC-0001 section 3.9.2).
+#: than listed separately, so the two can never disagree (format section 9.1).
 STAGE_FIELDS: dict[str, tuple[str, ...]] = {
     "search": ("items",),
     "novel": ("title", "cover", "authors", "tags", "synopsis", "language"),
@@ -72,7 +72,7 @@ class Node(BaseModel):
     ``extra="forbid"`` is what rejects a key carrying a trailing underscore. Fields whose
     document key is a reserved word are declared under a private name with the key as an
     alias, and because ``populate_by_name`` stays off, the private name arrives as an
-    unknown key and is refused. RFC-0001 section 3.9.1 requires exactly that.
+    unknown key and is refused. Format section 3.1 requires exactly that.
     """
 
     model_config = ConfigDict(extra="forbid", populate_by_name=False)
@@ -303,7 +303,7 @@ class Request(Node):
         if len(addresses) > 1:
             raise ValueError(f"only one of get, post, page, from may be set, got {addresses}")
         # With get + form the request posts to the form's own action, so it carries a
-        # payload without naming a post URL (RFC-0001 section 3.6).
+        # payload without naming a post URL (format section 6.3).
         if self.payload and self.post is None and not (self.get and self.form):
             raise ValueError("payload is valid only with post, or with get and form together")
         if self.wait_for is not None and not self.render:
@@ -346,7 +346,7 @@ class Var(Extractor):
     def _check_own_request(self) -> Var:
         # A session-scoped var outlives every per-novel and per-chapter placeholder, and
         # may be evaluated while the document that would satisfy `page` is still being
-        # read (RFC-0001 section 4.2).
+        # read (format section 5.5).
         if isinstance(self.on, Request):
             if self.on.page is not None:
                 raise ValueError("a var's own request cannot use page")
@@ -421,7 +421,7 @@ class ItemList(Node):
     def _check_container(self) -> ItemList:
         # `css` means "parse this markup and select inside it" and `script` means "read the JSON
         # this element carries". They point in opposite directions, so a document naming both has
-        # not said which it wants (RFC-0001 section 3.8).
+        # not said which it wants (format section 7.2).
         if self.script is not None and self.css is not None:
             raise ValueError("script cannot be combined with css")
         return self

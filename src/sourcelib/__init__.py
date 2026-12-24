@@ -1,8 +1,8 @@
 """Interpreter for declarative light-novel source definitions.
 
 One YAML document per host, validated against a published schema and interpreted at runtime.
-RFC-0001 is the normative definition of the format; where this package disagrees with it, the
-RFC wins.
+docs/format.md in the repository is the normative definition of the format; where this package
+disagrees with it, the document wins.
 
 This package never imports the crawler.
 """

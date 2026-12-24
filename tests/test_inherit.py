@@ -1,4 +1,4 @@
-"""Merging `extends`, per RFC-0001 section 5."""
+"""Merging `extends`, per format section 3.6."""
 
 import pytest
 
@@ -6,7 +6,7 @@ from sourcelib.spec.inherit import MAX_DEPTH, ResolveError, merge, resolve_file
 
 
 class Repo:
-    """A repository laid out the way RFC-0001 section 8.2 requires."""
+    """A repository laid out the way repository contract section 2 requires."""
 
     def __init__(self, root):
         self.root = root

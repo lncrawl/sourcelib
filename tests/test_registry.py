@@ -13,7 +13,7 @@ SERVABLE = (
     "spec: 1\n"
     "base_url: {url}\n"
     "novel: {{ title: {{ css: h1 }} }}\n"
-    "toc: {{ request: {{ page: novel }}, items: {{ css: a }} }}\n"
+    "toc: {{ request: {{ page: novel }}, items: {{ css: a, fields: {{ url: {{ attr: href }} }} }} }}\n"
     "chapter: {{ body: {{ css: '#content' }} }}\n"
 )
 
@@ -59,7 +59,7 @@ class TestNormaliseHost:
         assert normalise_host(given) == expected
 
     def test_scheme_and_www_variants_agree(self):
-        # RFC-0001 section 8.1: one document answers for all of these, so they must never
+        # Repository contract section 1: one document answers for all of these, so they must never
         # become separate specs.
         variants = [
             "http://example.com/",
@@ -87,7 +87,7 @@ class TestNormaliseHost:
         ("given", "expected"),
         [
             # The standard library's codec is IDNA2003 and maps this to fass.example, a
-            # different host. RFC-0001 section 8.1 names ß and ς for exactly this reason.
+            # different host. Repository contract section 1 names ß and ς for exactly this reason.
             ("https://faß.example/", "xn--fa-hia.example"),
             ("https://ς.example/", "xn--3xa.example"),
         ],
@@ -136,7 +136,7 @@ class TestRegistry:
         registry = Registry.load(repo.root)
         entry = registry.find("https://dead.example/x")
         # Returning None here is what would let a turned-off host fall through to something
-        # else, which is the trap RFC-0001 section 9.3 names.
+        # else, which is the trap repository contract section 7 names.
         assert entry is not None
         assert entry.served is False
         assert entry.disabled_reason == "Site is down"

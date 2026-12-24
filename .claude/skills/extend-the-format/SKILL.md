@@ -1,16 +1,17 @@
 ---
 name: extend-the-format
-description: Add or change a transform step, a hook point, a placeholder or a model field — the RFC-first order, what a grammar version covers, the reachability trap for derived points, and the five-sources rule. Use when the format itself needs to change rather than a spec.
+description: Add or change a transform step, a hook point, a placeholder or a model field — the document-first order, what a grammar version covers, the reachability trap for derived points, and the five-sources rule. Use when the format itself needs to change rather than a spec.
 ---
 
 # Changing the format
 
-The format is a contract, so the order is fixed: **the RFC changes first**, then the model, then the
+The format is a contract, so the order is fixed: **the document changes first**, then the model, then the
 implementation, then the tests. Reversing it produces a document that describes something else, which
 is worse than no document because people trust it.
 
-[docs/0001-source-definition.md](../../../docs/0001-source-definition.md) is normative. If the code
-and the RFC disagree, the code has a bug.
+[docs/format.md](../../../docs/format.md) is normative. If the code and the document disagree, the code
+has a bug. Requirements go there, in as few words as they need, and reasons go in
+[docs/design.md](../../../docs/design.md). `tests/test_documentation.py` compares the names in both.
 
 ## Does it earn its place
 
@@ -71,8 +72,8 @@ practice: a spec naming the new key would declare a version an old client skips 
 doing so takes every spec extending it out of service at the same time. Loud refusal at load is the
 better trade, and it is the failure the rule was written to prevent in the first place.
 
-A later grammar arrives as a new RFC document, not as edits to this one. `spec:` exists so both can be
-live at once.
+An additive change edits `docs/format.md` and its revision date. A breaking one keeps the old text beside
+it as `docs/format-v1.md`, because `spec:` exists so both can be live at once.
 
 ## Adding a transform step
 
@@ -84,7 +85,7 @@ In `core/transform.py`, the lowest layer: it imports nothing of ours, so a step 
   and uncalled for four releases, so a misspelled step passed validation and raised per chapter.
 - **Decide whether it is a filter or a cleanup, and get it right.** A filter yields nothing when it
   does not match; a cleanup yields its input unchanged. Backwards, a step deletes rows while the crawl
-  reports success. `FILTERS` is the list and section 6.2 is the reason it exists.
+  reports success. `FILTERS` is the list and format section 8.5 is the reason it exists.
 - **If it reads a node's children, go through `_content_root`.** `lxml` wraps a fragment in
   `<html><body>` and `html.parser` adds nothing, so a step that walks children without skipping that
   treats scaffolding as content.

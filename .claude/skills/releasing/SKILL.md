@@ -64,5 +64,5 @@ already succeeded. Check the publish log for `200 OK` before concluding anything
 ## Versioning
 
 `spec:` versions the format and is independent of the package version. A package release does not
-change the grammar; a grammar change is an RFC revision and bumps `spec:`. Read the
+change the grammar; only a breaking change to the format bumps `spec:`. Read the
 `extend-the-format` skill before touching either.

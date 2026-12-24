@@ -1,4 +1,4 @@
-"""Template interpolation, per RFC-0001 section 4.2.
+"""Template interpolation, per format section 5.
 
 Both sets are closed: there are no expressions, no arithmetic and no conditionals, and an
 unknown placeholder or filter is a load-time error rather than an empty string at crawl time.
@@ -42,8 +42,6 @@ PLACEHOLDER_ROOTS: dict[str, str] = {
     "page": "a paginated request",
     "chapter": "the chapter stage",
     "item": "a field inside an ItemList",
-    "username": "the login hook",
-    "password": "the login hook",
 }
 
 #: Roots legal in every scope.
@@ -55,7 +53,6 @@ _BY_STAGE: dict[str, frozenset[str]] = {
     "novel": frozenset({"novel_url"}),
     "toc": frozenset({"novel_url"}),
     "chapter": frozenset({"novel_url", "chapter"}),
-    "login": frozenset({"username", "password"}),
     # A var's own request is session-scoped, so it outlives every other placeholder.
     "var": frozenset(),
 }

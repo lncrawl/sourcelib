@@ -2,6 +2,25 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] - 2026-12-24
+
+`spec` is still 1. Every published source validates and replays as before.
+
+### Changed
+
+- The format is now the **Source Definition Format**, in `docs/format.md`. It was RFC-0001. The repository contract and the design notes are separate documents.
+- More mistakes are refused at load: a `User-Agent` header, a duplicate request name, an undeclared var, a var that names another var, a broken selector or pattern, a wrong step argument, a named pipe with a step's name, and a served list without rows or a `url` field.
+- `{username}` and `{password}` are gone. No template could use them.
+
+### Fixed
+
+- `default` applies after `fallback`. It came first, so a `fallback` beside it never ran.
+- A row missing what its `url` template needs is skipped. It ended the crawl.
+- A volume heading with a declared but empty title is skipped.
+- A spec-level header built from a var no longer goes with the request that reads the var.
+- A search made only of hooks runs, and `search.request` is given the query.
+- A language declared by a spec is reduced to its primary subtag, as a detected one was.
+
 ## [0.2.0] - 2026-12-24
 
 A rewrite of the layout, the request engine and the command line. `spec: 1` keeps its meaning and gains a few keys.
@@ -203,6 +222,7 @@ First release. Implements [RFC-0001](docs/0001-source-definition.md) at `spec: 1
 - IDNA2008 is required, not the standard library's codec.
 - Fetching is an extra. A base install validates, resolves and transforms with no HTTP stack.
 
+[0.3.0]: https://github.com/lncrawl/sourcelib/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/lncrawl/sourcelib/compare/v0.1.11...v0.2.0
 [0.1.11]: https://github.com/lncrawl/sourcelib/compare/v0.1.10...v0.1.11
 [0.1.10]: https://github.com/lncrawl/sourcelib/compare/v0.1.9...v0.1.10
