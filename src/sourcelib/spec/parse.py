@@ -7,7 +7,7 @@ spec means one of two selectors disappearing with nothing reported.
 
 And booleans follow YAML 1.2, not 1.1. PyYAML implements 1.1, where ``on``, ``off``,
 ``yes`` and ``no`` are booleans, so ``on: url`` parses as ``True: "url"`` and the ``on``
-field of a var vanishes. RFC-0001 specifies YAML 1.2, where only ``true`` and ``false``
+field of a var vanishes. The format specifies YAML 1.2, where only ``true`` and ``false``
 are booleans, so the loader implements that. Leaving it alone would mean a document that
 reads correctly in a JavaScript or Go parser and wrongly here.
 """
@@ -72,6 +72,6 @@ def load_document(data: dict[str, Any]) -> SourceSpec:
 
     For a document already known to be complete. Anything read off disk goes through
     `spec.inherit.resolve_file` instead, since a child that inherits its stages fails the
-    section 3.3 requirements on its own.
+    section 3.4 requirements on its own.
     """
     return SourceSpec.model_validate(data)

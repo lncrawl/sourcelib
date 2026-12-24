@@ -35,7 +35,7 @@ PREVIEW = 160
 class Finding:
     """One thing a run learned about one field.
 
-    `required` is what separates a failure from a warning. Section 4.4 makes a missing cover,
+    `required` is what separates a failure from a warning. Section 10.2 makes a missing cover,
     author, tag list or synopsis a warning, because real pages omit them often enough that
     failing would reject working sources.
     """

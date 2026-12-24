@@ -166,7 +166,7 @@ class TestApiSource:
             fetcher,
             context_for(ORIGIN, query="one"),
         )
-        # json reads the string, css parses it and selects rows: section 3.8's implied parse.
+        # json reads the string, css parses it and selects rows: section 7.2's implied parse.
         inner = extract(Extractor.model_validate({"json": "resultview"}), document)
         from sourcelib.core.transform import apply_step
 

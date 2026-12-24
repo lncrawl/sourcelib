@@ -1,4 +1,4 @@
-"""Resolving ``extends`` into one document, per RFC-0001 section 5.
+"""Resolving ``extends`` into one document, per format section 3.6.
 
 Merging happens on raw documents *before* validation, which is what lets a two-line alias
 spec exist: on its own it declares no stages and would fail the requirements in section
@@ -16,7 +16,7 @@ from sourcelib.spec.parse import parse_yaml
 
 __all__ = ["MAX_DEPTH", "ResolveError", "merge", "resolve_document", "resolve_file"]
 
-#: RFC-0001 section 5.2 requires a limit and asks for at least this.
+#: Format section 3.6 requires a limit and asks for at least this.
 MAX_DEPTH = 8
 
 
@@ -25,7 +25,7 @@ class ResolveError(Exception):
 
 
 def merge(parent: dict[str, Any], child: dict[str, Any]) -> dict[str, Any]:
-    """Merge *child* over *parent* by the rules in RFC-0001 section 5.1."""
+    """Merge *child* over *parent* by the rules in format section 3.6."""
     out = dict(parent)
     for key, value in child.items():
         # An explicit null deletes rather than overwrites, which is the only way a child
@@ -48,7 +48,7 @@ def merge(parent: dict[str, Any], child: dict[str, Any]) -> dict[str, Any]:
 
 def _repo_path(root: Path, reference: str) -> Path:
     target = (root / reference).resolve()
-    # A spec must not be able to read outside the repository (RFC-0001 section 10).
+    # A spec must not be able to read outside the repository (format section 11).
     if not target.is_relative_to(root.resolve()):
         raise ResolveError(f"extends {reference!r} escapes the repository")
     if not target.exists():

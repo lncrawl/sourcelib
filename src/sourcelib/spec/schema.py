@@ -1,7 +1,7 @@
 """JSON Schema generation.
 
 The schema is generated from the model rather than maintained beside it, so the two cannot
-disagree. RFC-0001 section 3.10 requires CI to regenerate it and fail on a difference.
+disagree. Format section 3.8 requires CI to regenerate it and fail on a difference.
 
 That check runs in the repository holding the *specs*, not here, so the generated file
 records which version of this package produced it. Without that, the definitions repository
@@ -72,7 +72,8 @@ def build() -> dict[str, Any]:
     schema["$id"] = SCHEMA_ID
     schema["title"] = "Source definition"
     schema["description"] = (
-        "A declarative description of how to read one website, as defined by RFC-0001."
+        "A declarative description of how to read one website, as defined by "
+        "the Source Definition Format."
     )
     _allow_deletion(schema)
     schema[GENERATOR_KEY] = generator()

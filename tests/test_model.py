@@ -18,7 +18,7 @@ def spec(**overrides):
 
 
 class TestKeyNames:
-    """RFC-0001 section 3.9.1: a document key never carries a language workaround."""
+    """Format section 3.1: a document key never carries a language workaround."""
 
     def test_document_key_is_accepted(self):
         assert Paginate.model_validate({"while": "has_items", "url": "{origin}/p/{page}"})

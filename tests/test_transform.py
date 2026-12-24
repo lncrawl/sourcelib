@@ -1,4 +1,4 @@
-"""The transform registry, per RFC-0001 section 6."""
+"""The transform registry, per format section 8."""
 
 import pytest
 from bs4 import BeautifulSoup
@@ -36,7 +36,7 @@ class TestParseStep:
 
 
 class TestFiltersVersusCleanups:
-    """Section 6.2. Getting this backwards deletes rows while the crawl still succeeds."""
+    """Section 8.5. Getting this backwards deletes rows while the crawl still succeeds."""
 
     def test_regex_without_a_match_yields_nothing(self):
         assert apply_step("chapter 5", {"regex": {"pattern": r"volume (\d+)"}}) == ""
@@ -69,7 +69,7 @@ class TestFiltersVersusCleanups:
 
 
 class TestMappingOverLists:
-    """Section 6.3: a scalar step over a list runs element-wise, so there is no `map`."""
+    """Section 8.6: a scalar step over a list runs element-wise, so there is no `map`."""
 
     def test_a_text_step_maps(self):
         assert apply_step([" a ", " b "], "trim") == ["a", "b"]
@@ -356,7 +356,7 @@ class TestApplyPipe:
         assert apply_pipe("x", []) == "x"
 
     def test_the_body_default_flattens_inline_wrappers(self):
-        # The default chapter.body pipe from section 6.4.
+        # The default chapter.body pipe from section 8.8.
         markup = '<div><p>Read <a href="/x">here</a> now</p><span>plain</span></div>'
         pipe = [{"unwrap": ["a", "abbr", "acronym", "label", "span", "time"]}, "paragraphs"]
         result = apply_pipe(soup(markup), pipe)
@@ -470,7 +470,7 @@ class TestMinAndMax:
 
 
 class TestStripMatching:
-    """Removing an element by what it says, per RFC-0001 section 6.
+    """Removing an element by what it says, per format section 8.
 
     A translator's note, a watermark and a "read this at ..." line all sit in ordinary markup, so
     only the words identify them. 37 sources in the Python corpus needed this.
@@ -519,7 +519,7 @@ class TestStripMatching:
         assert out.get_text().count("Real") == 2
 
     def test_no_pattern_changes_nothing(self):
-        # Section 6.2: a cleanup with nothing to do yields its input unchanged.
+        # Section 8.5: a cleanup with nothing to do yields its input unchanged.
         before = self.body().get_text()
         assert apply_step(self.body(), "strip_matching").get_text() == before
 

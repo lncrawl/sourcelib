@@ -9,14 +9,15 @@ from sourcelib.core.document import Document
 from sourcelib.engine.crawl import Crawl
 from sourcelib.engine.stages.values import extras, text
 from sourcelib.models import SearchResult
+from sourcelib.spec.model import SearchStage
 
 __all__ = ["search"]
 
 
 def search(crawl: Crawl, query: str) -> list[SearchResult]:
     """Search results for *query*, or an empty list when the source cannot search."""
-    stage = crawl.spec.search
-    if stage is None or stage.request is None:
+    stage = crawl.spec.search or SearchStage()
+    if stage.request is None and crawl.hook("search.request")[0] is None:
         return []
 
     def count_items(document: Document) -> int:

@@ -6,9 +6,13 @@ chapter bodies. It is not a feature of a crawler; it is
 [Lightnovel Crawler](https://github.com/lncrawl/lightnovel-crawler)'s next core, which is why it
 lives on its own.
 
-[docs/0001-source-definition.md](docs/0001-source-definition.md) is the **normative** format. This
-package implements it, so where the two disagree the RFC is right and the code has a bug. A grammar
-change is an RFC revision *before* it is a commit.
+[docs/format.md](docs/format.md), the Source Definition Format, is **normative**. This package
+implements it, so where the two disagree the document is right and the code has a bug. A format change
+starts there. [docs/repository.md](docs/repository.md) is the contract with the repositories that hold
+definitions, and [docs/design.md](docs/design.md) says why things are as they are. Code cites them as
+"format section 6.9" and "repository contract section 2", and
+[tests/test_documentation.py](tests/test_documentation.py) fails when a key, step, point, placeholder or
+cited section exists on one side only.
 
 The definitions this interprets live in [lncrawl/sources](https://github.com/lncrawl/sources), which
 also carries the author-facing guides. This file is about the interpreter.
@@ -122,8 +126,8 @@ Each of these has already been got wrong once, and none of them failed loudly.
   scope, so a document would read correctly in a JavaScript parser and wrongly here.
 - **IDNA2008, not the standard library's codec.** That one implements IDNA2003 and maps
   `faß.example` to `fass.example`, which is a different host rather than a different spelling.
-- **`spec: 1` versions the model, the step registry and the hook points together.** Adding a step is
-  a version bump exactly like adding a field.
+- **`spec: 1` versions the model, the step registry and the hook points together.** It moves when the
+  meaning of an existing one changes, and not when one is added.
 - **A host's pace comes from the *resolved* document.** A three-line spec declares neither
   `base_url` nor `rate_limit` and its base declares both, so anything reading the raw file paces a
   spec that inherits one wrongly. `Repository.pace` is the only place that answers it.
@@ -140,8 +144,8 @@ the pin and re-record there. There is no way to have one fixture that satisfies 
 ## Conventions
 
 - **ruff** and **pyright**, configured in [pyproject.toml](pyproject.toml), which owns line length
-  and target version. Markdown is excluded from the formatter: `docs/` holds the RFC, whose Python
-  blocks are illustrative and column-aligned on purpose.
+  and target version. Markdown is excluded from the formatter: the YAML
+  blocks in `docs/` are laid out by hand.
 - **Support the lowest Python the package can.** Never raise `requires-python` to satisfy a
   dependency or quiet a type-checker. Users run old interpreters.
 - **Field documentation goes in `Field(description=...)`**, not in a comment. Those descriptions

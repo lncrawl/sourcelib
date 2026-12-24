@@ -1,4 +1,4 @@
-"""The extractor engine, per RFC-0001 sections 3.4, 4.1, 4.3 and 6.4."""
+"""The extractor engine, per format sections 4.1, 4.6, 4.7 and 8.8."""
 
 import pytest
 
@@ -94,7 +94,7 @@ class TestSources:
         assert read(page, const="fixed") == "fixed"
 
     def test_a_const_is_interpolated(self, page):
-        # Section 3.4: this is how a field is produced from vars alone when the page omits it.
+        # Section 4.1: this is how a field is produced from vars alone when the page omits it.
         context = {"origin": "https://example.com", "vars": {"slug": "thing"}}
         assert read(page, const="{origin}/novel/{vars.slug}", context=context) == (
             "https://example.com/novel/thing"
@@ -147,7 +147,7 @@ class TestAll:
         assert read(page, css=".absent", all=True) == []
 
     def test_a_pipe_maps_element_wise_over_all(self, page):
-        # Section 4.1: `all` before `pipe` is what makes this work without a `map` construct.
+        # Section 4.6: `all` before `pipe` is what makes this work without a `map` construct.
         value = read(page, css="ul.tags li", all=True, pipe=[{"strip_prefix": "#"}, "trim"])
         assert value == ["Action", "Drama", "Action", ""]
 
@@ -181,8 +181,12 @@ class TestEvaluationOrder:
         )
         assert value == "rescued"
 
-    def test_default_is_preferred_over_fallback(self, page):
+    def test_fallback_is_tried_before_default(self, page):
         value = read(page, css=".absent", default="from default", fallback=[{"const": "from fb"}])
+        assert value == "from fb"
+
+    def test_default_answers_when_every_fallback_is_empty(self, page):
+        value = read(page, css=".absent", default="from default", fallback=[{"css": ".gone"}])
         assert value == "from default"
 
 
@@ -282,7 +286,7 @@ class TestDefaultPipes:
         assert "First line." not in value and "Second" in value
 
     def test_an_undeclared_attr_lets_a_node_reach_a_node_pipe(self, page):
-        # Section 3.4. With attr defaulting to text the element would be flattened first and
+        # Section 4.5. With attr defaulting to text the element would be flattened first and
         # every paragraph boundary lost, which makes a chapter body inexpressible.
         value = read(page, css="div.summary", pipe=[{"paragraphs": {"block_tags": ["p"]}}])
         # The span survives because this pipe declares no unwrap; what matters is that the

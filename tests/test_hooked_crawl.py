@@ -1,4 +1,4 @@
-"""Hooks taking effect during a crawl, per RFC-0001 section 7.
+"""Hooks taking effect during a crawl, per format section 9.
 
 The shape here is the hostile end of the corpus: a body the site encrypts, a title the site
 lies about, and a table of contents that is not a document at all. Each is one small function
@@ -284,7 +284,7 @@ class TestContextContents:
 class TestEveryPointIsReachable:
     """A bound hook must actually be called.
 
-    Hook points are derived from the stage set (section 3.9.2), so the enum grows on its own
+    Hook points are derived from the stage set (section 9.1), so the enum grows on its own
     while the calls that honour it are hand-written. Five points were legal, bindable and dead:
     `search.items`, `novel.language`, `toc.volumes`, `chapter.request` and `chapter.url`. That is
     the one failure a contributor cannot debug from outside, because validation passes and the
@@ -374,7 +374,7 @@ class TestEveryPointIsReachable:
 
 
 class TestSessionPoints:
-    """`check_response` and `login`, per RFC-0001 section 7.2.
+    """`check_response` and `login`, per format section 9.3.
 
     Both were specified, bindable and called by nothing. They belong to the session rather than
     to a stage, so they are wired by wrapping the fetcher instead of by growing its protocol.
@@ -447,3 +447,21 @@ class TestSessionPoints:
         # does not use.
         interpreter, site = self.interpreter({})
         assert interpreter.crawl.client.fetcher is site
+
+
+class TestSearchHooks:
+    """A search with no declared stage: the hooks are the whole of it."""
+
+    def test_a_request_hook_is_given_the_query(self, repo, site):
+        (repo / "hooks" / "sites" / "search.test.py").write_text(
+            "from sourcelib.core.document import Document\n\n\n"
+            "def search_request(target, ctx):\n"
+            '    return Document.from_json({"q": target}, url="https://e.test/s")\n\n\n'
+            "def search_items(value, doc, ctx):\n"
+            '    q = doc.parsed["q"]\n'
+            '    return [{"title": q, "url": f"https://e.test/n/{q}"}]\n',
+            encoding="utf-8",
+        )
+        spec = SourceSpec.model_validate({**BASE, "hooks": "hooks/sites/search.test.py"})
+        results = Interpreter.load(spec, site, root=repo).search("sword")
+        assert [(r.title, r.url) for r in results] == [("sword", "https://e.test/n/sword")]

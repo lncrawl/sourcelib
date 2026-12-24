@@ -19,7 +19,7 @@ __all__ = ["MappingFetcher", "SessionFetcher"]
 
 
 class SessionFetcher:
-    """Authenticates once and diagnoses every response, per RFC-0001 section 7.2.
+    """Authenticates once and diagnoses every response, per format section 9.3.
 
     Both points belong to the session and not to a stage, so there is no field for either to
     replace.

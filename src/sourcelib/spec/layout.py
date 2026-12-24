@@ -1,4 +1,4 @@
-"""Where a document lives, and what its location means. RFC-0001 section 8.
+"""Where a document lives, and what its location means. Repository contract section 2.
 
 These were spread across the command line, the registry and the resolver. They describe one
 layout, so a folder added to one and not the others validates documents nobody serves.

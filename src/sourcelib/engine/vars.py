@@ -1,4 +1,4 @@
-"""Named values a spec reads once and reuses, per RFC-0001 sections 3.5 and 4.5.
+"""Named values a spec reads once and reuses, per format sections 5.5 and 10.1.
 
 Each var is cached for the lifetime of what it reads, and evaluation is single-flight: a var
 backed by its own request would otherwise be fetched once per worker thread, which is a good way

@@ -16,7 +16,7 @@ from sourcelib.spec.model import Extractor
 
 __all__ = ["read_novel"]
 
-#: OpenGraph, then JSON-LD, then the document title (section 3.8).
+#: OpenGraph, then JSON-LD, then the document title (section 7.4).
 _META: dict[str, list[dict[str, Any]]] = {
     "title": [
         {"css": 'meta[property="og:title"]', "attr": "content"},
@@ -94,19 +94,23 @@ def _read_field(crawl: Crawl, stage: Any, name: str, document: Document) -> Any:
 
 
 def _language(crawl: Crawl, stage: Any, document: Document) -> str | None:
-    """Detection beats declaration, per section 3.2's precedence table."""
+    """Detection beats declaration, per section 7.4."""
     return crawl.hooked("novel.language", _read_language(crawl, stage, document), document)
+
+
+def _primary_subtag(value: str) -> str:
+    return value.strip().replace("_", "-").split("-")[0].lower()
 
 
 def _read_language(crawl: Crawl, stage: Any, document: Document) -> str | None:
     detected = extract(_PAGE_LANGUAGE, document)
     if isinstance(detected, str) and detected.strip():
-        return detected.strip().replace("_", "-").split("-")[0].lower()
+        return _primary_subtag(detected)
 
     declared = getattr(stage, "language", None) if stage else None
     if declared is not None:
         value = crawl.extract(declared, document, "novel")
         if isinstance(value, str) and value.strip():
-            return value.strip().lower()
+            return _primary_subtag(value)
 
     return crawl.spec.language

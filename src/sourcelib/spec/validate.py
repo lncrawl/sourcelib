@@ -1,4 +1,4 @@
-"""Requirements that apply to a resolved spec, per RFC-0001 sections 3.2, 3.3 and 3.6.
+"""Requirements that apply to a resolved spec, per format section 3.7.
 
 These are deliberately not model validators. A raw child document may declare two lines and
 inherit everything else, so any rule inheritance can satisfy has to wait until the document
@@ -12,10 +12,23 @@ from collections.abc import Iterator
 from collections.abc import Set as AbstractSet
 from typing import Any
 
+import soupsieve
 from pydantic import BaseModel
 
-from sourcelib.core.template import TemplateError, allowed_roots, validate_template
-from sourcelib.core.transform import ANY, LIST, StepError, expand_pipe, validate_pipe
+from sourcelib.core.template import (
+    TemplateError,
+    allowed_roots,
+    placeholders_in,
+    validate_template,
+)
+from sourcelib.core.transform import (
+    ANY,
+    LIST,
+    REGISTRY,
+    StepError,
+    expand_pipe,
+    validate_pipe,
+)
 from sourcelib.spec.model import (
     STAGE_FIELDS,
     Extractor,
@@ -91,7 +104,11 @@ def check_resolved(spec: SourceSpec) -> list[Problem]:
 
     if concrete:
         problems.extend(_check_capable(spec))
+        problems.extend(_check_rows(spec))
     problems.extend(_check_addresses(spec))
+    problems.extend(_check_headers(spec))
+    problems.extend(_check_patterns(spec))
+    problems.extend(_check_request_names(spec))
     problems.extend(_check_claims(spec))
     problems.extend(_check_page_order(spec))
     problems.extend(_check_paginate(spec))
@@ -116,6 +133,98 @@ def _item_lists(spec: SourceSpec) -> Iterator[tuple[str, Any]]:
                 yield f"{name}.{part}", value
 
 
+def _check_rows(spec: SourceSpec) -> list[Problem]:
+    """A served list needs somewhere to read rows from, and a `url` for each of them.
+
+    Without either every row drops, which looks like a selector that stopped matching.
+    """
+    problems: list[Problem] = []
+    for where, item_list in _item_lists(spec):
+        if where != "toc.volumes" and _hooked(spec, "search.items" if where == "search" else where):
+            continue
+        if item_list.css is None and not item_list.reads_json:
+            problems.append(Problem(where, "names no rows: set css, json, script or regex"))
+        if where != "toc.volumes" and "url" not in item_list.fields:
+            problems.append(Problem(f"{where}.fields", "needs a url, or every row is dropped"))
+        if item_list.sort_by and item_list.sort_by not in item_list.fields:
+            problems.append(
+                Problem(f"{where}.sort_by", f"{item_list.sort_by!r} is not a declared field")
+            )
+    return problems
+
+
+def _nodes_in(node: Any, path: str = "") -> Iterator[tuple[str, BaseModel]]:
+    """Every node of the model under *node*, with the path to it."""
+    if isinstance(node, BaseModel):
+        if path:
+            yield path, node
+        for name, info in type(node).model_fields.items():
+            shown = info.alias or name
+            yield from _nodes_in(getattr(node, name), f"{path}.{shown}" if path else shown)
+    elif isinstance(node, dict):
+        for key, value in node.items():
+            yield from _nodes_in(value, f"{path}.{key}")
+    elif isinstance(node, list):
+        for index, value in enumerate(node):
+            yield from _nodes_in(value, f"{path}[{index}]")
+
+
+def _check_headers(spec: SourceSpec) -> list[Problem]:
+    """The HTTP layer owns the client's identity, and one header contradicting it is a tell."""
+    declared = [("headers", spec.headers)]
+    declared += [
+        (f"{where}.headers", node.headers)
+        for where, node in _nodes_in(spec)
+        if isinstance(node, Request)
+    ]
+    return [
+        Problem(f"{where}.{name}", "a spec cannot set User-Agent; it belongs to the HTTP layer")
+        for where, headers in declared
+        for name in headers
+        if name.lower() == "user-agent"
+    ]
+
+
+#: Keys holding a CSS selector, wherever they appear in the model.
+_SELECTOR_KEYS = ("css", "script", "form", "wait_for")
+
+
+def _check_patterns(spec: SourceSpec) -> list[Problem]:
+    """A selector or pattern that does not parse is wrong on every page, so it is refused here."""
+    problems: list[Problem] = []
+    for where, node in _nodes_in(spec):
+        for key in _SELECTOR_KEYS:
+            selector = getattr(node, key, None)
+            if isinstance(selector, str):
+                try:
+                    soupsieve.compile(selector)
+                except soupsieve.SelectorSyntaxError as error:
+                    reason = str(error).splitlines()[0]
+                    problems.append(Problem(f"{where}.{key}", f"not a selector: {reason}"))
+        pattern = getattr(node, "regex", None)
+        if isinstance(pattern, str):
+            try:
+                re.compile(pattern)
+            except re.error as error:
+                problems.append(Problem(f"{where}.regex", f"not a pattern: {error}"))
+    return problems
+
+
+def _check_request_names(spec: SourceSpec) -> list[Problem]:
+    """A request name must be one `page` can only read one way."""
+    problems: list[Problem] = []
+    seen: set[str] = set()
+    for where, node in _nodes_in(spec):
+        if not isinstance(node, Request) or node.name is None:
+            continue
+        if node.name in _STAGE_ORDER:
+            problems.append(Problem(f"{where}.name", f"{node.name!r} is a stage's own name"))
+        elif node.name in seen:
+            problems.append(Problem(f"{where}.name", f"{node.name!r} is already another request's"))
+        seen.add(node.name)
+    return problems
+
+
 def _check_require(spec: SourceSpec) -> list[Problem]:
     """A name in `require` must be a field the list declares.
 
@@ -138,7 +247,7 @@ def _check_require(spec: SourceSpec) -> list[Problem]:
 
 
 def _check_item_templates(spec: SourceSpec) -> list[Problem]:
-    """A field template may only name a sibling declared above it (section 3.8).
+    """A field template may only name a sibling declared above it (section 7.2).
 
     Fields evaluate in declaration order, so a forward reference renders empty. Where the field is
     one the stage requires, every row then drops and the source reports zero items, which is
@@ -189,20 +298,23 @@ def _pipes_in(node: Any, path: str) -> Iterator[tuple[str, Any, str]]:
 
 
 def _check_pipes(spec: SourceSpec) -> list[Problem]:
-    """Section 6: every step a pipe names must exist, and consecutive steps must connect.
+    """Section 8.2: every step a pipe names must exist, and consecutive steps must connect.
 
     The registry already knows what each step consumes and produces, and `validate_pipe` has
     always been able to say so. Nothing called it on a spec, so a misspelled step passed
     validation and failed once per chapter mid-crawl, naming the step but not the file.
 
     The input kind comes from `all`, which is the one thing about it a spec states plainly. What
-    an extractor hands a scalar pipe depends on `attr` and on section 3.4's node-preserving rule,
+    an extractor hands a scalar pipe depends on `attr` and on section 4.5's node-preserving rule,
     so that case stays unasserted and the checking effectively begins at the second step.
     """
     problems: list[Problem] = []
     declared = spec.pipes or {}
 
     for name, steps in declared.items():
+        if name in REGISTRY:
+            problems.append(Problem(f"pipes.{name}", "is a step's name, so choose another"))
+            continue
         # A named pipe is checked from an unknown input, since any field may reference it.
         problems.extend(_check_one_pipe(f"pipes.{name}", steps, declared, ANY))
     for where, steps, takes in _pipes_in(spec, ""):
@@ -249,7 +361,7 @@ def _templates_of_request(request: Request, path: str, stage: str) -> Iterator[T
 def _templates_of_extractor(
     extractor: Extractor, path: str, roots: AbstractSet[str]
 ) -> Iterator[Template]:
-    """A `const` is a template (section 3.4), and `fallback` holds whole extractors."""
+    """A `const` is a template (section 4.1), and `fallback` holds whole extractors."""
     yield from _strings_of(extractor.const, f"{path}.const", roots)
     for index, alternative in enumerate(extractor.fallback):
         yield from _templates_of_extractor(alternative, f"{path}.fallback[{index}]", roots)
@@ -318,9 +430,9 @@ def _templates_in(spec: SourceSpec) -> Iterator[Template]:
 
 
 def _check_templates(spec: SourceSpec) -> list[Problem]:
-    """Section 4.2: a template may only name a placeholder that resolves where it sits.
+    """Section 5.2: a template may only name a placeholder that resolves where it sits.
 
-    Both sets are closed, and the RFC makes an unknown or out-of-scope name a load-time error
+    Both sets are closed, and the format makes an unknown or out-of-scope name a load-time error
     rather than an empty string at crawl time. Nothing called the validator, so `{query}` in a toc
     URL, a misspelled `{novel_titel}` and a filter that does not exist all passed `check` and
     fetched a wrong page, or raised, once a crawl reached them.
@@ -331,10 +443,19 @@ def _check_templates(spec: SourceSpec) -> list[Problem]:
             validate_template(template, roots)
         except TemplateError as error:
             problems.append(Problem(where, str(error)))
+            continue
+        for path, _ in placeholders_in(template):
+            root, _, name = path.partition(".")
+            if root != "vars":
+                continue
+            if where.startswith("vars."):
+                problems.append(Problem(where, f"a var cannot read another var, {{{path}}}"))
+            elif name.split(".")[0] not in spec.vars:
+                problems.append(Problem(where, f"{{{path}}} names no var in 'vars'"))
     return problems
 
 
-#: The order stages run in (section 3.6), which is what makes a `page` reference resolvable.
+#: The order stages run in (section 6.7), which is what makes a `page` reference resolvable.
 _STAGE_ORDER = ("search", "novel", "toc", "chapter")
 
 
@@ -348,7 +469,7 @@ def _requests_of(stage: object):
 
 
 def _check_page_order(spec: SourceSpec) -> list[Problem]:
-    """Section 3.6: a `page` MUST name a request that has already run.
+    """Section 6.7: a `page` MUST name a request that has already run.
 
     Enforced here rather than left to the fetcher. A stage reusing its own document is the
     natural typo (`novel: request: {page: novel}` reads as "the novel page") and it used to
@@ -380,7 +501,7 @@ def _check_page_order(spec: SourceSpec) -> list[Problem]:
 
 
 def _check_paginate(spec: SourceSpec) -> list[Problem]:
-    """Section 3.7: a walk needs an end, and something that changes from page to page.
+    """Section 6.9: a walk needs an end, and something that changes from page to page.
 
     Checked once resolved, since a child may override one key of its base's `paginate`. Without
     the second rule every later page is a copy of the first, so the chapters repeat.
@@ -408,7 +529,7 @@ def _check_paginate(spec: SourceSpec) -> list[Problem]:
 
 
 def _check_capable(spec: SourceSpec) -> list[Problem]:
-    """RFC-0001 section 3.3: a served spec must be able to produce all three things."""
+    """Format section 3.4: a served spec must be able to produce all three things."""
     problems: list[Problem] = []
 
     if spec.novel is None and not _hooked_prefix(spec, "novel."):
@@ -433,7 +554,7 @@ def _check_capable(spec: SourceSpec) -> list[Problem]:
 
 
 def _check_addresses(spec: SourceSpec) -> list[Problem]:
-    """RFC-0001 section 3.6: search and toc have no default address.
+    """Format section 6.2: search and toc have no default address.
 
     novel and chapter do, so a request of theirs may carry only pagination.
     """
@@ -461,7 +582,7 @@ def _check_addresses(spec: SourceSpec) -> list[Problem]:
 
 
 def _check_claims(spec: SourceSpec) -> list[Problem]:
-    """RFC-0001 section 3.2: a capability may be forced off, never claimed falsely."""
+    """Format section 3.5: a capability may be forced off, never claimed falsely."""
     problems: list[Problem] = []
 
     if spec.can_search is True and spec.search is None and not _hooked_prefix(spec, "search."):

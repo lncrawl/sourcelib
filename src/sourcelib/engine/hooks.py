@@ -1,4 +1,4 @@
-"""The escape hatch, per RFC-0001 sections 7 and 10.
+"""The escape hatch, per format sections 9 and 11.
 
 Some sites cannot be described as data: an encrypted chapter body, a token handshake, a request
 signature. A hook is Python for exactly those, and everything about how it is loaded exists to
@@ -180,7 +180,7 @@ class HookRegistry:
 
     def _resolve(self, reference: str) -> Path:
         target = (self.root / reference).resolve()
-        # A spec must not read outside the repository (section 10).
+        # A spec must not read outside the repository (section 11).
         if not target.is_relative_to(self.root):
             raise HookError(f"hook path {reference!r} escapes the repository")
         if not target.exists():

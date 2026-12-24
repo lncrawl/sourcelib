@@ -1,6 +1,6 @@
 """Where each key of a spec document sits, so an error can point at it.
 
-RFC-0001 section 4.4 requires a failure to name the spec field responsible, its file and its
+Format section 10.2 requires a failure to name the spec field responsible, its file and its
 line. Without the line, fixing a source means reading the whole document to find the selector
 that broke, which is most of the cost of a repair.
 

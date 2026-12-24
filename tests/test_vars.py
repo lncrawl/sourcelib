@@ -1,12 +1,14 @@
-"""Var scoping, caching and single-flight, per RFC-0001 sections 3.5 and 4.5."""
+"""Var scoping, caching and single-flight, per format sections 5.5 and 10.1."""
 
 import threading
 
 import pytest
 
 from sourcelib.core.document import Document
+from sourcelib.engine.interpreter import Interpreter
 from sourcelib.engine.vars import VarCache, VarError
-from sourcelib.spec.model import Request, Var
+from sourcelib.net.wrappers import MappingFetcher
+from sourcelib.spec.model import Request, SourceSpec, Var
 
 ORIGIN = "https://e.test"
 
@@ -224,3 +226,30 @@ class TestRequestScope:
         cache = VarCache({"t": spec}, ORIGIN, lambda r: Document.from_json({"t": "v"}))
         cache.begin_novel("https://e/a")
         assert cache["t"] == "v"
+
+
+def test_a_header_built_from_a_var_is_left_off_the_request_that_reads_it():
+    site = MappingFetcher(
+        {
+            f"{ORIGIN}/token": '{"token": "t0k"}',
+            f"{ORIGIN}/novel/x": "<h1>Title</h1><a href='/c/1'>1</a>",
+        }
+    )
+    spec = SourceSpec.model_validate(
+        {
+            "spec": 1,
+            "base_url": ORIGIN,
+            "headers": {"X-Token": "{vars.tok}", "X-App": "1"},
+            "vars": {"tok": {"on": {"get": "{origin}/token"}, "json": "token"}},
+            "novel": {"title": {"css": "h1"}},
+            "toc": {
+                "request": {"page": "novel"},
+                "items": {"css": "a", "fields": {"url": {"attr": "href"}}},
+            },
+            "chapter": {"body": {"css": "p"}},
+        }
+    )
+    Interpreter(spec, site).read_novel(f"{ORIGIN}/novel/x")
+    sent = {url: body["headers"] for (_, url), body in zip(site.calls, site.bodies, strict=True)}
+    assert sent[f"{ORIGIN}/token"] == {"X-App": "1"}
+    assert sent[f"{ORIGIN}/novel/x"] == {"X-Token": "t0k", "X-App": "1"}

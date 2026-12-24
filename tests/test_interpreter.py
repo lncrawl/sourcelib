@@ -1,7 +1,7 @@
 """End to end: a resolved spec against a recorded site.
 
 The assertions are what a reviewer actually checks per CONTRIBUTING — the chapter count, the
-order, one body — plus the failure rules from section 4.4.
+order, one body — plus the failure rules from section 10.2.
 """
 
 import pytest
@@ -99,7 +99,7 @@ class TestReadNovel:
 
     def test_a_declared_pipe_replaces_the_default_rather_than_extending_it(self, site):
         # SPEC declares a tags pipe, so the tags default's `unique` does not run and the
-        # site's duplicate survives. Section 6.4: what runs is always visible in the file.
+        # site's duplicate survives. Section 8.8: what runs is always visible in the file.
         novel = Interpreter(spec(), site).read_novel("https://e.test/novel/x")
         assert novel.tags == ["Action", "Drama", "Action"]
 
@@ -154,7 +154,7 @@ class TestMetadataFallback:
 
 class TestLanguage:
     def test_detection_beats_the_declared_default(self, site):
-        # The spec says fr; the document says en. Section 3.2 puts detection strongest.
+        # The spec says fr; the document says en. Section 7.4 puts detection strongest.
         novel = Interpreter(spec(), site).read_novel("https://e.test/novel/x")
         assert novel.language == "en"
 
@@ -167,6 +167,14 @@ class TestLanguage:
         )
         novel = Interpreter(spec(), fetcher).read_novel("https://e.test/novel/x")
         assert novel.language == "fr"
+
+    def test_only_the_primary_subtag_of_a_declared_language_is_kept(self):
+        page = NOVEL_PAGE.replace('<html lang="en">', "<html>")
+        novel = Interpreter(
+            spec(novel={"title": {"css": "h1"}, "language": {"const": "pt-BR"}}),
+            MappingFetcher({"https://e.test/novel/x": page}),
+        ).read_novel("https://e.test/novel/x")
+        assert novel.language == "pt"
 
 
 class TestTableOfContents:
@@ -183,6 +191,14 @@ class TestTableOfContents:
         novel = Interpreter(spec(), site).read_novel("https://e.test/novel/x")
         assert [c.volume for c in novel.chapters] == [1, 1, 2]
         assert [(v.id, v.title) for v in novel.volumes] == [(1, "Volume One"), (2, "Volume Two")]
+
+    def test_a_volume_heading_without_a_title_is_skipped(self):
+        page = NOVEL_PAGE.replace("Volume Two", " ")
+        novel = Interpreter(spec(), MappingFetcher({"https://e.test/novel/x": page})).read_novel(
+            "https://e.test/novel/x"
+        )
+        assert [(v.id, v.title) for v in novel.volumes] == [(1, "Volume One")]
+        assert [c.volume for c in novel.chapters] == [1, 1, 1]
 
     def test_without_declared_volumes_chapters_group_by_size(self, site):
         no_volumes = dict(SPEC["toc"])

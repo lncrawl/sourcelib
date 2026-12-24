@@ -4,11 +4,10 @@ Interpreter for declarative light-novel source definitions.
 
 A source definition describes how to read one website as **data** rather than as code: one
 YAML document per host, validated against a published schema and interpreted at runtime.
-[RFC-0001](https://github.com/lncrawl/sourcelib/blob/main/docs/0001-source-definition.md)
-is the normative definition of the format, and it lives here: one grammar version covers the
-model, the step registry and the hook points together, so an errata and the code honouring it
-are a single change. Where this package and the RFC disagree, the RFC wins and the package has
-a bug.
+The [Source Definition Format](https://github.com/lncrawl/sourcelib/blob/main/docs/format.md)
+says what a definition may contain and what it means. It lives here so that a change to it and
+the code honouring it are one commit. Where the two disagree, the document wins and the package
+has a bug.
 
 The definitions themselves live in [lncrawl/sources](https://github.com/lncrawl/sources), which
 also carries the guides for writing one.

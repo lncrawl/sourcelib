@@ -7,7 +7,7 @@ from sourcelib.spec.parse import parse_yaml
 
 
 class TestYaml12Booleans:
-    """RFC-0001 specifies YAML 1.2. PyYAML implements 1.1, where these are booleans."""
+    """The format specifies YAML 1.2. PyYAML implements 1.1, where these are booleans."""
 
     @pytest.mark.parametrize("word", ["on", "off", "yes", "no", "y", "n", "Yes", "No", "ON"])
     def test_yaml_11_booleans_stay_strings(self, word):

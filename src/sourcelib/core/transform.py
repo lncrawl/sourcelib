@@ -1,20 +1,21 @@
-"""The transform registry, per RFC-0001 section 6.
+"""The transform registry, per format section 8.
 
 Cleaning is an operation rather than a place, so any extracted value may carry a pipe and
 there is no separate cleaner.
 
-Three rules from the RFC shape everything here.
+Three rules from the format shape everything here.
 
 Steps are typed, and a pipe whose types do not connect is rejected at validation time rather
-than mid-crawl (section 6.1). A scalar step applied to a list runs element-wise, which is why
-the format needs no ``map`` construct (section 6.3). And a step with nothing to do never
-raises: a *filter* yields nothing, a *cleanup* yields its input unchanged (section 6.2). That
+than mid-crawl (section 8.2). A scalar step applied to a list runs element-wise, which is why
+the format needs no ``map`` construct (section 8.6). And a step with nothing to do never
+raises: a *filter* yields nothing, a *cleanup* yields its input unchanged (section 8.5). That
 last distinction is the one that loses data when it is wrong, because a cleanup that emptied
 its value would delete rows while the crawl still reported success.
 """
 
 from __future__ import annotations
 
+import inspect
 import re
 import unicodedata
 import warnings
@@ -297,7 +298,7 @@ def _looks_like_a_heading(element: Tag, total: int) -> bool:
 
     Some themes wrap the whole chapter in one element that opens by repeating the title. That block
     matches any heading pattern and holds everything, and removing it deleted a whole chapter while
-    the crawl still reported success. `drop_leading` is a cleanup (section 6.2), so when there is
+    the crawl still reported success. `drop_leading` is a cleanup (section 8.5), so when there is
     nothing safe to do it must change nothing.
 
     A heading is a leaf: it holds a line of text and no blocks of its own. That is the reliable
@@ -611,6 +612,43 @@ def parse_step(step: Any) -> tuple[str, Any]:
     raise StepError(f"a step must be a name or a single-key mapping, got {type(step).__name__}")
 
 
+#: Steps whose argument is a regular expression, by parameter, and whether it may be left out.
+_PATTERNS: dict[str, tuple[str, bool]] = {
+    "regex": ("pattern", False),
+    "reject": ("pattern", False),
+    "replace": ("pattern", False),
+    "drop_leading": ("matches", False),
+    "strip_matching": ("pattern", True),
+}
+
+
+def _check_argument(spec: StepSpec, argument: Any) -> None:
+    """Refuse an argument the step would refuse, before there is a value to run it on."""
+    named = {str(k): v for k, v in argument.items()} if isinstance(argument, dict) else {}
+    given = () if argument is None or isinstance(argument, dict) else (argument,)
+    try:
+        bound = inspect.signature(spec.fn).bind(None, *given, **named).arguments
+    except TypeError as error:
+        raise StepError(f"{spec.name}: {error}") from error
+
+    # `with` is a reserved word, so `replace` takes it through its keyword catch-all.
+    unknown = sorted(set(bound.get("kwargs", {})) - {"with"})
+    if unknown:
+        raise StepError(f"{spec.name}: got an unexpected argument {unknown[0]!r}")
+
+    if spec.name in _PATTERNS:
+        name, optional = _PATTERNS[spec.name]
+        pattern = bound.get(name)
+        if pattern is None:
+            if optional:
+                return
+            raise StepError(f"{spec.name} needs a `{name}`")
+        try:
+            re.compile(str(pattern))
+        except re.error as error:
+            raise StepError(f"{spec.name}: {pattern!r} is not a pattern: {error}") from error
+
+
 def _connects(produced: Kind, expected: Kind) -> bool:
     if produced == ANY or expected == ANY:
         return True
@@ -631,10 +669,11 @@ def validate_pipe(steps: Sequence[Any], takes: Kind = ANY) -> Kind:
     """
     produced = takes
     for index, declared in enumerate(steps):
-        name, _ = parse_step(declared)
+        name, argument = parse_step(declared)
         spec = REGISTRY.get(name)
         if spec is None:
             raise StepError(f"step {index + 1} names an unknown step {name!r}")
+        _check_argument(spec, argument)
         if not _connects(produced, spec.takes):
             raise StepError(
                 f"step {index + 1} ({name}) consumes {spec.takes} but the pipe produced {produced}"

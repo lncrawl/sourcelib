@@ -16,7 +16,7 @@ SERVABLE = (
     "spec: 1\n"
     "base_url: https://example.com/\n"
     "novel: { title: { css: h1 } }\n"
-    "toc: { request: { page: novel }, items: { css: a } }\n"
+    "toc: { request: { page: novel }, items: { css: a, fields: { url: { attr: href } } } }\n"
     "chapter: { body: { css: '#content' } }\n"
 )
 

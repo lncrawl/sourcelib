@@ -1,4 +1,4 @@
-"""Reading repeated structures, per RFC-0001 section 3.8."""
+"""Reading repeated structures, per format section 7.2."""
 
 import pytest
 
@@ -95,17 +95,31 @@ class TestFieldTemplates:
         )
         assert rows[0].get("url") == "https://e.test/en/serie-7/fabc"
 
-    def test_referencing_a_later_field_is_an_error_not_an_empty_string(self):
-        from sourcelib.core.template import TemplateError
+    def test_a_row_missing_what_its_url_is_built_from_is_skipped(self):
+        document = Document.from_json([{"slug": "a"}, {"name": "no slug"}], url="https://e.test/")
+        declared = items(
+            json="$", fields={"slug": {"json": "slug"}, "url": "{origin}/n/{item.slug}"}
+        )
+        rows, skipped = read_rows(declared, document, ("url",), {"url": "url"})
+        assert [row.get("url") for row in rows] == ["https://e.test/n/a"]
+        assert skipped == 1
 
+    def test_a_url_template_is_resolved_and_its_doubled_slash_collapsed(self):
+        document = Document.from_json([{"path": "/n/a/"}], url="https://e.test/list")
+        declared = items(json="$", fields={"path": {"json": "path"}, "url": "{item.path}/read"})
+        rows, _ = read_rows(declared, document, ("url",), {"url": "url"})
+        assert rows[0].get("url") == "https://e.test/n/a/read"
+
+    def test_referencing_a_later_field_yields_nothing(self):
         document = Document.from_html('<div class="row" data-a="1"></div>', url="https://e.test/")
         # Fields evaluate in declaration order, so `a` is not visible to `url` yet. Rendering
         # it empty would build a URL that requests the wrong page and reads as a site change.
-        with pytest.raises(TemplateError, match=r"\{item.a\} has no value"):
-            read_rows(
-                items(css=".row", fields={"url": "{origin}/{item.a}", "a": {"attr": "data-a"}}),
-                document,
-            )
+        # `check_resolved` refuses such a spec, so this is only what a caller skipping it gets.
+        rows, _ = read_rows(
+            items(css=".row", fields={"url": "{origin}/{item.a}", "a": {"attr": "data-a"}}),
+            document,
+        )
+        assert rows[0].get("url") is None
 
 
 class TestJsonRows:
@@ -338,7 +352,7 @@ CATEGORIES = """<html><body><ul>
 
 
 class TestRequire:
-    """Dropping a row on a field the stage does not need, per RFC-0001 section 3.8.
+    """Dropping a row on a field the stage does not need, per format section 7.2.
 
     The mechanism is the existing skip rule plus a filter step: `reject` yields nothing when it
     matches, so the field resolves empty and the row goes. Before this, a row could only be
@@ -396,7 +410,7 @@ class TestRequire:
 
 
 class TestRowsInAScriptPayload:
-    """Section 3.8: a page that renders its list from a payload names the element holding it."""
+    """Section 7.2: a page that renders its list from a payload names the element holding it."""
 
     PAGE = (
         '<html><body><div id="app"></div>'

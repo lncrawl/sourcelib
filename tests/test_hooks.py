@@ -1,4 +1,4 @@
-"""The escape hatch, per RFC-0001 sections 7 and 10."""
+"""The escape hatch, per format sections 9 and 11."""
 
 import threading
 

@@ -1,4 +1,4 @@
-"""Reading a value out of a document, per RFC-0001 sections 3.4, 4.1, 4.3 and 6.4.
+"""Reading a value out of a document, per format sections 4.1, 4.6, 4.7 and 8.8.
 
 The evaluation order is normative rather than incidental: ``all`` resolves before ``pipe`` so
 a pipe maps element-wise over a list, and reversing those two silently changes what a
@@ -27,6 +27,7 @@ from sourcelib.spec.model import Extractor
 
 __all__ = [
     "ExtractError",
+    "absolutise",
     "default_pipe",
     "extract",
     "json_in",
@@ -38,7 +39,7 @@ __all__ = [
 #: keeping them would leave layout spans and donation links in the text.
 INLINE_WRAPPERS: tuple[str, ...] = ("a", "abbr", "acronym", "label", "span", "time")
 
-#: RFC-0001 section 6.4. The most specific entry wins, so an ItemList field named `url` takes
+#: Format section 8.8. The most specific entry wins, so an ItemList field named `url` takes
 #: the URL default rather than the general one.
 _DEFAULT_PIPES: dict[str, list[Any]] = {
     "tags": ["trim", "collapse_spaces", "drop_empty", "unique"],
@@ -50,7 +51,7 @@ _DEFAULT_PIPES: dict[str, list[Any]] = {
 
 _GENERAL_DEFAULT: list[Any] = ["trim", "collapse_spaces"]
 
-#: Field kinds whose value is a URL and therefore resolved against the document (section 4.3).
+#: Field kinds whose value is a URL and therefore resolved against the document (section 4.7).
 URL_FIELDS: tuple[str, ...] = ("url", "cover")
 
 #: Steps that consume a node, read from the registry rather than listed here. Every step
@@ -59,7 +60,7 @@ URL_FIELDS: tuple[str, ...] = ("url", "cover")
 #: flattened to a string before the step ran.
 #:
 #: A pipe starting with one of these keeps the selected element instead of `attr`'s default
-#: (§3.4), and a default built from them gets `parse_html` in front of a string, which is what
+#: (§4.5), and a default built from them gets `parse_html` in front of a string, which is what
 #: lets a body arrive inside a JSON field with no boilerplate.
 _NODE_STEPS = frozenset(name for name, step in REGISTRY.items() if step.takes == "node")
 
@@ -179,7 +180,7 @@ def _attribute(node: Any, names: str | Sequence[str]) -> Any:
 
 
 def _resolve_source(spec: Extractor, document: Document, scope: Any) -> Any:
-    """Step 1 of section 4.1: produce the raw value or node, before `attr`."""
+    """Step 1 of section 4.6: produce the raw value or node, before `attr`."""
     if spec.const is not None:
         return spec.const
     if spec.header is not None:
@@ -217,7 +218,7 @@ def _inside(spec: Extractor, element: Tag) -> Any:
 
 
 def _from_json_row(spec: Extractor, row: Any) -> Any:
-    """A source read from a row that is a JSON value (section 3.8).
+    """A source read from a row that is a JSON value (section 7.2).
 
     `json` reads the row first and `css` selects in what it named, the reading an `ItemList`
     already gives the pair, since a JSON value has no element to select in.
@@ -250,14 +251,14 @@ def extract(
     pipes: Mapping[str, Any] | None = None,
     context: Mapping[str, Any] | None = None,
 ) -> Any:
-    """Evaluate *spec* against *document*, in the order section 4.1 fixes.
+    """Evaluate *spec* against *document*, in the order section 4.6 fixes.
 
-    ``source``, then ``all``, then ``attr``, then ``pipe``, then ``default``, then each
-    ``fallback`` in turn. *kind* selects the default pipe and whether the value is a URL.
+    ``source``, then ``all``, then ``attr``, then ``pipe``, then each ``fallback`` in turn, then
+    ``default``. *kind* selects the default pipe and whether the value is a URL.
 
     *scope* is the row being read, an element or a JSON value, and None reads the document.
 
-    *context* is what a ``const`` renders against (section 3.4). Without it a ``const`` is
+    *context* is what a ``const`` renders against (section 4.1). Without it a ``const`` is
     returned verbatim, which is right for a caller that has no crawl to read from, such as
     reading a page number off the first page.
     """
@@ -270,7 +271,7 @@ def extract(
         declared = [declared]
 
     # An undeclared `attr` yields whatever the pipe consumes, so a node reaches a node step
-    # rather than being flattened to a string first (section 3.4). Without this a chapter body
+    # rather than being flattened to a string first (section 4.5). Without this a chapter body
     # loses every paragraph boundary before `paragraphs` runs.
     wants_node = _pipe_wants_node(declared, kind, pipes)
     attr_declared = "attr" in spec.model_fields_set
@@ -286,17 +287,18 @@ def extract(
     if not _is_empty(value) or spec.const is not None:
         value = apply_pipe(_detached(value), list(steps), dict(pipes or {}))
 
-    if _is_empty(value) and spec.default is not None:
-        value = spec.default
-
     if _is_empty(value):
         for alternative in spec.fallback:
             value = extract(alternative, document, scope, kind, pipes, context)
             if not _is_empty(value):
                 break
 
+    # Last, or a default would make every fallback unreachable.
+    if _is_empty(value) and spec.default is not None:
+        value = spec.default
+
     if kind in URL_FIELDS and document.url:
-        value = _absolutise(value, document.url)
+        value = absolutise(value, document.url)
 
     return value
 
@@ -339,8 +341,8 @@ def _looks_like_text(value: Any) -> bool:
     return False
 
 
-def _absolutise(value: Any, base: str) -> Any:
-    """Resolve against the document's own URL, never against base_url (section 4.3)."""
+def absolutise(value: Any, base: str) -> Any:
+    """Resolve against the document's own URL, never against base_url (section 4.7)."""
     if isinstance(value, str) and value:
         return urljoin(base, value)
     if isinstance(value, list):
