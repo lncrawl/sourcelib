@@ -1,6 +1,7 @@
 """Template interpolation, per RFC-0001 section 4.2."""
 
 import pytest
+from helpers import context_for
 
 from sourcelib.core.template import (
     FILTERS,
@@ -8,7 +9,6 @@ from sourcelib.core.template import (
     TemplateError,
     allowed_roots,
     apply_filter,
-    context_for,
     placeholders_in,
     render,
     render_url,

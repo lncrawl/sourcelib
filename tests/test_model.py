@@ -60,10 +60,6 @@ class TestExtractorSources:
         with pytest.raises(ValidationError, match="header cannot be combined"):
             Extractor.model_validate({"header": "X-Total", **other})
 
-    def test_json_and_regex_cannot_read_the_same_element(self):
-        with pytest.raises(ValidationError, match="json and regex"):
-            Extractor.model_validate({"css": "script", "json": "a", "regex": "x"})
-
 
 class TestPaginate:
     @pytest.mark.parametrize(

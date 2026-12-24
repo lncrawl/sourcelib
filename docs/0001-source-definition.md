@@ -211,9 +211,18 @@ Extractor:
 source key is present, the value is the node currently in scope, which is how a field reads the row it
 is already inside.
 
+A row MAY be a JSON value rather than an element (§3.8). Every source works there too: `json` reads a
+path in the row, `css` parses what `json` named as markup and selects in it, and `regex` reads the row's
+text, or its serialised JSON where it is not a string.
+
 A `json` path of `$` denotes the whole parsed body, which is how an API returning a bare array at the
 top level is selected from. Dotted segments and numeric indices address into it, so `$`, `0.id` and
 `props.pageProps.title` are all valid.
+
+**A `*` segment reads the rest of the path out of every entry** of a list, or every value of an object,
+and yields one flat list. An entry the path does not resolve in is left out, and an entry resolving to a
+list contributes its items. `genres.*.name` is the names out of a list of objects, and
+`volumes.*.chapters` is every chapter of every volume, in order.
 
 `regex` follows the same rule as the `regex` step in §6.1: it yields **capture group 1** when the
 pattern declares a group, and the whole match when it does not. Anything else is a trap, because
@@ -228,11 +237,26 @@ title:
   json: props.pageProps.novel.title
 ```
 
+**`regex` with `json` marks where the JSON starts.** Many pages carry their data in a statement rather
+than in a document, `window.__DATA__ = {...};`, whose text is not JSON. The pattern is searched for in
+the page's raw text, or in the element `css` selected, and the one JSON value that follows the match is
+decoded, whatever comes after it. Where the pattern matches nothing or no value follows, the result is
+empty.
+
+```yaml
+body:
+  regex: 'window\.__INITIAL_STATE__\s*='
+  json: novels.page.content
+```
+
+The pattern marks a start and never an end, because the object may hold a whole chapter and a brace in
+the prose would end a match early.
+
 | Field      | Meaning                                                                                                                                                                                             |
 | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `css`      | A selector, evaluated relative to the node in scope. See §3.4.1.                                                                                                                                    |
 | `json`     | A dotted path into a JSON response body, or into the element `css` selected.                                                                                                                        |
-| `regex`    | A regular expression applied to the document's raw text, or to the element `css` selected.                                                                                                          |
+| `regex`    | A regular expression applied to the document's raw text as served, entities included, or to the text of the element `css` selected.                                                                 |
 | `header`   | A response header, by name, from the response its enclosing stage's request produced.                                                                                                                |
 | `const`    | A literal. Interpolation still applies, so this is how a field is produced from `vars` alone when the page does not carry it.                                                                        |
 | `attr`     | `text`, `html` (the element's **inner** markup), `outer_html`, or attribute names. A list is tried in order and may mix them, so `[title, text]` means "the title attribute, or the element's text". |
@@ -313,6 +337,9 @@ discard the cached value, evaluate the var again when a request using it is refu
 request once. Session credentials expire and a long crawl outlives them: a token read at chapter 1 may
 be dead by chapter 400, and every remaining chapter then fails for a reason that looks like the site
 blocking us.
+
+Only the vars the refused request read are renewed, and only those declaring `renew`. Where the new value
+equals the old one the request is not retried, since it would be refused for the same reason.
 
 Without `renew` a stale var is an error, which is the right default. Retrying on every failure would
 mask a wrong selector behind repeated requests.
@@ -420,7 +447,8 @@ search:
 
 `render` runs the page's scripts before it is parsed, for a site whose content does not exist in the
 served markup. `wait_for` is a selector to wait for before reading, and SHOULD be set whenever
-`render` is, because "the scripts have finished" is otherwise a guess about timing.
+`render` is, because "the scripts have finished" is otherwise a guess about timing. A browser loads an
+address and sends no body, so `render` MUST NOT be combined with `post` or `form`.
 
 A rendered fetch is far slower and heavier than an HTTP one. An implementation SHOULD report when a
 spec uses it, and a spec SHOULD NOT set it on a stage that works without it.
@@ -469,10 +497,29 @@ Exactly one of `while`, `last` and `next` MUST be present.
 | `last`             | The last page's number is readable from the first page, or known.        |
 | `next`             | The document links to the next page.                                     |
 
-`url` is REQUIRED with `while` and `last`, and MUST NOT be set with `next`, which takes its URL from
-the extracted link.
+`url` MUST NOT be set with `next`, which takes its URL from the extracted link.
 
-**`url` produces the second page onward.** The first page comes from the stage's own `get`, `post` or
+**Without `url`, the stage's own request repeats with `{page}` advanced.** `{page}` is then available in
+that request's address, `payload` and `headers`, and is `first` for the first page. This is how a POST
+is paged, and it saves a GET whose every page has the same shape from being written twice:
+
+```yaml
+request:
+  post: "{origin}/wp-admin/admin-ajax.php"
+  payload: { action: chapters, novel: "{vars.id}", page: "{page}" }
+  paginate: { while: has_items }
+```
+
+A `first` read off the page is not known before the page is, so `{page}` is available in the request
+itself only where `first` is a literal.
+
+With `while` and `last`, `{page}` MUST appear in `url`, or in the request where there is none. A walk
+where it appears in neither fetches one page over and over, and MUST be refused at load time.
+
+Every page carries the stage's `headers`, `encoding` and `render`, and the spec's own. They describe the
+site rather than its first page.
+
+**`url` produces the second page onward, with a GET.** The first page comes from the stage's own `get`, `post` or
 `page`. Sites routinely give the first page a different address from the rest, `/chapters` then
 `/chapters/page-2`, and a scheme that generated `page-1` would either 404 or silently serve a
 duplicate.
@@ -539,6 +586,7 @@ one the host serves in full.
 
 ```python
 SearchStage(ItemList):
+    request: Request | None = None
     # fields carries: title, url, info
 
 
@@ -567,10 +615,10 @@ ChapterStage:
 
 ```python
 ItemList:
-    request: Request | None = None
     css:     str | None = None
     json:    str | None = None
     script:  str | None = None
+    regex:   str | None = None
     sort_by: str | None = None
     reverse: bool = False
     fields:  dict[str, Extractor] = {}
@@ -625,6 +673,17 @@ existing meanings are unchanged.
 The parse is implied rather than written because there is nothing else `css` could mean against a
 string, and the alternative is every such source declaring the same single step. It is the same
 reasoning as §6.4's rule that a node-consuming default applied to text gets `parse_html` prepended.
+
+`regex` marks where the JSON starts, for rows in a statement such as `window.__DATA__ = {...};`. It reads
+exactly as it does on an `Extractor` (§3.4), in the element `script` names or else in the page's raw text,
+and `json` then walks what was decoded:
+
+```yaml
+items:
+  regex: 'window\.__DATA__\s*='
+  json: chapters
+  fields: { title: { json: title }, url: { json: link } }
+```
 
 `sort_by` names a field to order rows by. Comparison is **numeric**, and a row whose value does not
 parse as a number sorts after every row that does, keeping its relative position among the others.
@@ -717,14 +776,15 @@ spec declares a field only when the site does not describe itself correctly.
 | Chapters grouped every N                                 | Nothing. `chapters_per_volume` handles it. |
 | Volume headers interleaved with chapter rows as siblings | `volumes`                                  |
 | A volume number readable on each chapter row             | A `volume` field in `items.fields`         |
-| Chapters nested inside a volume element                  | Not supported. Use a `toc.items` hook.     |
+| Chapters nested inside a volume element                  | `volumes`, selecting that element          |
 
 Most sources declare nothing here: a volume every hundred chapters is what `chapters_per_volume` does
 automatically.
 
 When `volumes` is present, its selector and `items`' selector MUST run over the same container, and
 each chapter MUST be assigned the nearest **preceding** volume row in document order. Chapters before
-the first volume row belong to an implicit first volume. This is the shape real sites use: a flat list
+the first volume row belong to an implicit first volume. An element precedes its own descendants in
+document order, so `volumes` selecting the element that *wraps* a volume's chapters assigns them too. This is the shape real sites use: a flat list
 where a heading row partitions the chapters that follow it.
 
 When `items.fields` contains `volume`, its value is the volume number for that chapter and takes
@@ -745,14 +805,13 @@ UrlTemplate = str
 HookPoint = str        # "<stage>.<name>", or a session point. See §3.9.2.
 ```
 
-A `Step` is a bare step name, a single-key mapping of name to arguments, or `{hook: <path>}`:
+A `Step` is a bare step name or a single-key mapping of name to arguments:
 
 ```yaml
 pipe:
   - trim                                    # a bare name
   - { strip_prefix: "Author:" }             # one argument
   - { regex: { pattern: '\d+', group: 0 } } # named arguments
-  - { hook: hooks/shared/fix_ruby.py }      # a hook as a step
 ```
 
 A `PipeRef` is a name from `pipes`, an inline list of steps, or a list mixing both.
@@ -834,7 +893,7 @@ Given the same document, an Extractor MUST produce the same result every time.
 
 ### 4.2 Interpolation
 
-A `UrlTemplate`, and every value in `payload` and `headers`, MAY contain placeholders. The set is
+A `UrlTemplate`, and every string in `payload` and `headers` at any depth, MAY contain placeholders. The set is
 closed. There are no expressions, no arithmetic and no conditionals.
 
 | Placeholder                | Available in                                                    |
@@ -844,7 +903,7 @@ closed. There are no expressions, no arithmetic and no conditionals.
 | `{query}`                  | `search`                                                        |
 | `{novel_url}`              | `novel`, `toc`, `chapter`                                       |
 | `{request_url}`            | Any `paginate.url`. The URL the stage's own request resolved to |
-| `{page}`                   | Any `paginate.url`. The page's number, or its first row's index |
+| `{page}`                   | Any `paginate.url`, and a paginated request itself (§3.7)       |
 | `{chapter.*}`              | `chapter`, including extras captured by `toc` fields            |
 | `{item.*}`                 | Inside an `ItemList` field, a sibling field declared earlier    |
 | `{username}`, `{password}` | The `login` hook only                                           |
@@ -910,7 +969,7 @@ pages in parallel. What is shared and what is not:
 | the resolved spec     | loaded once, used by every crawl of that host                  |
 | hook modules          | imported once, called from every crawl and every worker thread |
 | `ctx` and `ctx.state` | one per crawl, but touched by that crawl's worker threads      |
-| `vars` caches         | per their scope, read concurrently                             |
+| `vars` caches         | per their scope, read concurrently; a chapter's are its own    |
 
 Five requirements follow.
 

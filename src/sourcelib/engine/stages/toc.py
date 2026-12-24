@@ -10,12 +10,11 @@ from collections.abc import Sequence
 from typing import Any
 
 from sourcelib.core.document import Document
-from sourcelib.engine.crawl import Crawl, no_request
+from sourcelib.engine.crawl import Crawl
 from sourcelib.engine.report import CrawlError
 from sourcelib.engine.stages.values import as_int, extras, text
 from sourcelib.items import Row, assign_volumes, group_by_size, sort_rows
 from sourcelib.models import Chapter, Novel, Volume
-from sourcelib.net.paginate import walk_pages
 
 __all__ = ["read_toc"]
 
@@ -29,7 +28,6 @@ def read_toc(crawl: Crawl, novel: Novel, url: str) -> None:
         raise CrawlError("toc.items", "a novel needs a chapter list")
 
     chapters = stage.items
-    request = stage.request or no_request()
 
     def count_items(document: Document) -> int:
         return len(crawl.rows(chapters, document, ("url",))[0])
@@ -37,20 +35,9 @@ def read_toc(crawl: Crawl, novel: Novel, url: str) -> None:
     # `from` means "until one yields items", so an alternative answering 200 with an empty body
     # has to lose to the next one.
     document = crawl.run(
-        "toc", request, default_url=url, yields=lambda d: count_items(d) > 0, novel_url=url
+        "toc", stage.request, url, yields=lambda d: count_items(d) > 0, novel_url=url
     )
-    pager, _ = crawl.pager(request)
-    pages, truncated = walk_pages(
-        document,
-        request.paginate,
-        pager,
-        crawl.context(novel_url=url),
-        count_items=count_items,
-        parser=crawl.parser,
-        limit=crawl.toc_pages,
-    )
-    if truncated:
-        crawl.report.truncated.append("toc")
+    pages = crawl.pages("toc", stage.request, url, count_items, crawl.toc_pages)
 
     rows: list[Row] = []
     titles: dict[int, str] = {}
@@ -91,8 +78,7 @@ def _headings(
 
 def _hooked_toc(crawl: Crawl, novel: Novel, url: str, stage: Any) -> None:
     """A chapter list a hook produces, for a site whose list is not a document."""
-    request = (stage.request if stage else None) or no_request()
-    document = crawl.run("toc", request, default_url=url, novel_url=url)
+    document = crawl.run("toc", stage.request if stage else None, url, novel_url=url)
     function, ctx = crawl.hook("toc.items")
     produced = function([], document, ctx) if function else []
 

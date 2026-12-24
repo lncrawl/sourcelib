@@ -105,11 +105,10 @@ by `SESSION_HOOK_POINTS`. They are wired by `SessionFetcher` wrapping the fetche
 `Fetcher` protocol, so an implementation of that protocol does not grow a parameter it never uses. The
 reachability test covers all seventeen points now, session ones included.
 
-**Wrapping the fetcher is the move to reach for whenever behaviour has to reach every request.** It has
-paid twice: `SessionFetcher` for the session points, and `RenderingFetcher` so a request declaring
-`render` keeps rendering through the pages it paginates over. Both avoided a signature change across
-`walk_pages` and its four helpers, and neither cost the protocol a parameter. Before threading a flag
-down, ask whether a `Fetcher` that behaves differently would say it instead.
+**Behaviour that has to reach every request belongs in `net/client.py`.** `Client` owns the headers, the
+encoding, the parser and rendering, and performs both a stage's own request and the pages after it. The
+stages used to pass those along themselves, and each forgot a different one. Behaviour that belongs to
+the session rather than to the request wraps the fetcher instead, as `SessionFetcher` does.
 
 ## After the change
 

@@ -50,7 +50,7 @@ DEFAULT_PARSER = "lxml"
 
 Kind = str
 
-#: What a step consumes or produces. `any` connects to anything, which only `hook` needs.
+#: What a step consumes or produces. `any` connects to anything, for an input nothing has asserted.
 NODE, HTML, TEXT, LIST, ANY = "node", "html", "text", "list", "any"
 
 #: Block elements that end a paragraph in `paragraphs`.
@@ -599,7 +599,7 @@ REGISTRY: dict[str, StepSpec] = dict(
 def parse_step(step: Any) -> tuple[str, Any]:
     """Split a declared step into its name and argument.
 
-    A step is a bare name, a single-key mapping of name to argument, or `{hook: <path>}`.
+    A step is a bare name or a single-key mapping of name to argument.
     """
     if isinstance(step, str):
         return step, None
@@ -632,9 +632,6 @@ def validate_pipe(steps: Sequence[Any], takes: Kind = ANY) -> Kind:
     produced = takes
     for index, declared in enumerate(steps):
         name, _ = parse_step(declared)
-        if name == "hook":
-            produced = ANY
-            continue
         spec = REGISTRY.get(name)
         if spec is None:
             raise StepError(f"step {index + 1} names an unknown step {name!r}")

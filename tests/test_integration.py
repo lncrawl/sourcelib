@@ -5,11 +5,9 @@ one that read only page one, and a body split across pages. Each looks like succ
 """
 
 import pytest
+from helpers import context_for, run_request, walk_pages
 
-from sourcelib.core.template import context_for
 from sourcelib.extract import extract
-from sourcelib.net.paginate import walk_pages
-from sourcelib.net.request import run_request
 from sourcelib.net.wrappers import MappingFetcher
 from sourcelib.spec.model import Extractor, Paginate, Request
 

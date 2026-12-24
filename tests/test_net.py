@@ -3,13 +3,12 @@
 import time
 
 import pytest
+from helpers import context_for, run_request, walk_pages
 
 from sourcelib.core.document import Document
-from sourcelib.core.template import context_for
-from sourcelib.net.paginate import DEFAULT_WORKERS, walk_pages
+from sourcelib.net.client import DEFAULT_WORKERS, encode_payload, harvest_form
 from sourcelib.net.protocol import Fetched, FetchError
-from sourcelib.net.request import encode_payload, harvest_form, run_request
-from sourcelib.net.wrappers import MappingFetcher, RenderingFetcher
+from sourcelib.net.wrappers import MappingFetcher
 from sourcelib.spec.model import Paginate, Request
 
 ORIGIN = "https://example.com"
@@ -827,9 +826,11 @@ class TestRenderingPagination:
         pages, _ = walk_pages(
             Document.from_html(rows(2), url="https://e/list"),
             paginate(last=3, url="https://e/list?p={page}"),
-            RenderingFetcher(browser, wait_for=".ready"),
+            browser,
             context_for(ORIGIN),
             count_items=count_rows,
+            render=True,
+            wait_for=".ready",
         )
         assert len(pages) == 3
         assert browser.fetched == []
@@ -843,15 +844,15 @@ class TestRenderingPagination:
         walk_pages(
             Document.from_html(rows(2), url="https://e/list"),
             paginate(last=2, url="https://e/list?p={page}"),
-            RenderingFetcher(browser, wait_for=".ready"),
+            browser,
             context_for(ORIGIN),
             count_items=count_rows,
+            render=True,
+            wait_for=".ready",
         )
         assert browser.rendered == [("https://e/list?p=2", ".ready")]
 
-    def test_a_post_is_left_alone(self):
-        # Nothing paginates over a POST, and rendering one as a GET would drop its body.
-        browser = self.Browser()
-        RenderingFetcher(browser).fetch("POST", "https://e/api", form={"a": "b"})
-        assert browser.fetched == [("POST", "https://e/api")]
-        assert browser.rendered == []
+    def test_rendering_a_post_is_refused(self):
+        # A browser loads an address and sends no body, so the payload would be dropped.
+        with pytest.raises(ValueError, match="render"):
+            request(post="https://e/api", render=True)

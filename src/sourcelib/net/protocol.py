@@ -13,9 +13,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any, Protocol
 
-from sourcelib.core.document import DEFAULT_PARSER, Document
-
-__all__ = ["FetchError", "Fetched", "Fetcher", "as_document"]
+__all__ = ["FetchError", "Fetched", "Fetcher"]
 
 
 class FetchError(Exception):
@@ -58,10 +56,3 @@ class Fetcher(Protocol):  # pragma: no cover - a structural type
     ) -> Fetched: ...
 
     def render(self, url: str, *, wait_for: str | None = None) -> Fetched: ...
-
-
-def as_document(response: Fetched, parser: str = DEFAULT_PARSER) -> Document:
-    """Parse a response into the document every layer above reads."""
-    return Document.from_html(
-        response.text, url=response.url, parser=parser, headers=response.headers
-    )

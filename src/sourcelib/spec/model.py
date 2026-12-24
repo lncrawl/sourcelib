@@ -35,6 +35,7 @@ __all__ = [
     "SESSION_HOOK_POINTS",
     "STAGE_FIELDS",
     "hook_points",
+    "templates_of",
 ]
 
 Step = str | dict[str, Any]
@@ -89,12 +90,14 @@ class Extractor(Node):
         default=None,
         alias="json",
         description="A dotted path into a JSON body, or into the element css selected. "
-        "'$' denotes the whole body; segments may be keys or numeric indices.",
+        "'$' denotes the whole body; segments may be keys, numeric indices, or '*' for every "
+        "entry, as in 'genres.*.name'.",
     )
     regex: str | None = Field(
         default=None,
         description="A regular expression applied to the document's raw text, or to the "
-        "element css selected.",
+        "element css selected. With json, it marks where the JSON starts: the value decoded is "
+        "the one following the match, as in 'window.__DATA__ = {...};'.",
     )
     header: str | None = Field(
         default=None,
@@ -137,8 +140,6 @@ class Extractor(Node):
             raise ValueError("const cannot be combined with another source")
         if self.header is not None and self._other_sources("header"):
             raise ValueError("header cannot be combined with another source")
-        if self.json_ is not None and self.regex is not None:
-            raise ValueError("json and regex cannot both read the same element")
         return self
 
     def _other_sources(self, besides: str) -> bool:
@@ -186,8 +187,9 @@ class Paginate(Node):
     )
     url: UrlTemplate | None = Field(
         default=None,
-        description="Produces the pages after the first. Required with 'while' and 'last', "
-        "invalid with 'next', which takes its address from the link.",
+        description="Produces the pages after the first, with a GET. Left out, the stage's own "
+        "request repeats with '{page}' advanced, which is how a POST is paged. Invalid with "
+        "'next', which takes its address from the link.",
     )
     concurrent: bool | None = Field(
         default=None,
@@ -306,6 +308,8 @@ class Request(Node):
             raise ValueError("payload is valid only with post, or with get and form together")
         if self.wait_for is not None and not self.render:
             raise ValueError("wait_for is meaningless without render")
+        if self.render and (self.post or self.form):
+            raise ValueError("render loads an address and cannot send a post or a form")
         return self
 
     @property
@@ -347,7 +351,7 @@ class Var(Extractor):
             if self.on.page is not None:
                 raise ValueError("a var's own request cannot use page")
             forbidden = ("{query}", "{novel_url}", "{chapter.", "{item.", "{page}")
-            for text in _templates_of(self.on):
+            for text in templates_of(self.on):
                 for placeholder in forbidden:
                     if placeholder in text:
                         raise ValueError(
@@ -356,20 +360,23 @@ class Var(Extractor):
         return self
 
 
-def _templates_of(request: Request) -> list[str]:
-    texts: list[str] = [t for t in (request.get, request.post) if t]
-    texts.extend(str(v) for v in request.payload.values())
-    texts.extend(request.headers.values())
-    return texts
+def templates_of(request: Request) -> list[str]:
+    """Every string a request interpolates."""
+
+    def strings(value: Any) -> list[str]:
+        if isinstance(value, str):
+            return [value]
+        if isinstance(value, (dict, list)):
+            items = value.values() if isinstance(value, dict) else value
+            return [text for item in items for text in strings(item)]
+        return []
+
+    return strings([request.get, request.post, request.payload, request.headers])
 
 
 class ItemList(Node):
     """A repeated structure: a container, and per-row Extractors evaluated inside it."""
 
-    request: Request | None = Field(
-        default=None,
-        description="The request producing the document these rows come from.",
-    )
     css: str | None = Field(default=None, description="Selects the row container.")
     json_: str | None = Field(
         default=None,
@@ -381,6 +388,12 @@ class ItemList(Node):
         default=None,
         description="A selector for an element whose text is JSON, for a page that renders its "
         "rows from a payload rather than into markup. 'json' then walks inside it.",
+    )
+    regex: str | None = Field(
+        default=None,
+        description="Marks where the JSON starts, for a payload inside a statement such as "
+        "'window.__DATA__ = {...};'. The value decoded is the one following the match, in the "
+        "element 'script' names or else in the page's raw text. 'json' then walks inside it.",
     )
     sort_by: str | None = Field(
         default=None,
@@ -413,9 +426,19 @@ class ItemList(Node):
             raise ValueError("script cannot be combined with css")
         return self
 
+    @property
+    def reads_json(self) -> bool:
+        """Whether rows come out of JSON rather than out of the page's markup."""
+        return any(value is not None for value in (self.json_, self.script, self.regex))
+
 
 class SearchStage(ItemList):
     """Search results. Rows carry title, url and info."""
+
+    request: Request | None = Field(
+        default=None,
+        description="The request producing the results.",
+    )
 
 
 class NovelStage(Node):
