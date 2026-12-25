@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.1] - 2026-12-25
+
+### Added
+
+- `sourcelib.tools.draft.blank` gives a document to fill in by hand, for a site that cannot be reached to draft from.
+
 ## [0.4.0] - 2026-12-25
 
 `spec` is still 1, and no source produces anything different.
@@ -236,6 +242,7 @@ First release. Implements [RFC-0001](docs/0001-source-definition.md) at `spec: 1
 - IDNA2008 is required, not the standard library's codec.
 - Fetching is an extra. A base install validates, resolves and transforms with no HTTP stack.
 
+[0.4.1]: https://github.com/lncrawl/sourcelib/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/lncrawl/sourcelib/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/lncrawl/sourcelib/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/lncrawl/sourcelib/compare/v0.1.11...v0.2.0

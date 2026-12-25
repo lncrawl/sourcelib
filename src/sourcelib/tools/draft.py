@@ -23,7 +23,7 @@ from sourcelib.net.protocol import Fetched, Fetcher
 from sourcelib.repository import Repository
 from sourcelib.tools.trial import Trial, run_trial
 
-__all__ = ["Attempt", "Draft", "SharingFetcher", "draft", "novel_links"]
+__all__ = ["Attempt", "Draft", "SharingFetcher", "blank", "draft", "novel_links"]
 
 #: Bases tried at once. They mostly wait on the same page, and the host's pace still applies.
 WORKERS = 6
@@ -165,7 +165,7 @@ def draft(url: str, fetcher: Fetcher, root: Path, bases: list[str] | None = None
     if urlsplit(url).path.strip("/") == "":
         targets = novel_links(Document.from_html(page.text, url=page.url))[:LINKS]
 
-    result = Draft(host=host, url=url, text=_blank(origin))
+    result = Draft(host=host, url=url, text=blank(origin))
     for target in targets:
         result.url = target
         result.attempts = _try_all(names, target, origin, host, repository, shared)
@@ -259,7 +259,9 @@ def _extending(base: str, origin: str) -> str:
     return f"spec: 1\nextends: base/{base}.yaml\nbase_url: {origin}/\n"
 
 
-def _blank(origin: str) -> str:
+def blank(url: str) -> str:
+    """A document to fill in by hand for the site at *url*, for one no base reads."""
+    origin = origin_of(url)
     return f"""spec: 1
 base_url: {origin}/
 

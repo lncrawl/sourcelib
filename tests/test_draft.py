@@ -11,7 +11,7 @@ from sourcelib.core.document import Document
 from sourcelib.net.protocol import Fetched, FetchError
 from sourcelib.net.wrappers import MappingFetcher
 from sourcelib.repository import Repository
-from sourcelib.tools.draft import SharingFetcher, draft, novel_links
+from sourcelib.tools.draft import SharingFetcher, blank, draft, novel_links
 from sourcelib.tools.render import format_draft
 
 
@@ -154,6 +154,10 @@ class TestDraft:
         data = json.loads(json.dumps(result.to_dict()))
         assert data["ok"] is True
         assert data["attempts"][0]["base"] == "right"
+
+
+def test_a_blank_document_needs_only_an_address():
+    assert "base_url: https://e.test/\n" in blank("https://e.test/novel/one/?page=2")
 
 
 class TestNovelLinks:
