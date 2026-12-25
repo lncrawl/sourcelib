@@ -890,6 +890,11 @@ A spec cannot name any other code to run.
 | `state`   | A mapping for the hook's own use, kept for one crawl                 |
 | `key(n)`  | The name `n` prefixed with the hook file's own name                  |
 
+`session.fetch(method, url)` returns a response with `url`, `text`, `headers` and `status`, and takes
+`headers`, one of `form`, `json` or `data` for the body, and `encoding`. `data` is bytes sent as they are.
+Reading the answer with `encoding="latin-1"` gives one character for each byte, so a hook can speak a
+binary protocol.
+
 `state` takes any value, is safe to use from several threads, and MUST offer an atomic update. Hooks from
 different files share it, so a key SHOULD come from `ctx.key`. A chapter MUST NOT depend on what another
 chapter put there, since chapters run in parallel.

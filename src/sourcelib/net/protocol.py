@@ -52,6 +52,7 @@ class Fetcher(Protocol):  # pragma: no cover - a structural type
         headers: Mapping[str, str] | None = None,
         form: Mapping[str, Any] | None = None,
         json: Any = None,
+        data: bytes | None = None,
         encoding: str | None = None,
     ) -> Fetched: ...
 

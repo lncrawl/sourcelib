@@ -107,6 +107,7 @@ class ScraperFetcher:
         headers: Mapping[str, str] | None = None,
         form: Mapping[str, Any] | None = None,
         json: Any = None,
+        data: bytes | None = None,
         encoding: str | None = None,
     ) -> Fetched:
         options: dict = {}
@@ -120,6 +121,8 @@ class ScraperFetcher:
                 )
         if json is not None:
             options["json"] = json
+        if data is not None:
+            options["data"] = data
 
         response = self.session.fetch(method.upper(), url, **options)
         if encoding:

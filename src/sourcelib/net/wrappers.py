@@ -98,11 +98,18 @@ class MappingFetcher:
         headers: Mapping[str, str] | None = None,
         form: Mapping[str, Any] | None = None,
         json: Any = None,
+        data: bytes | None = None,
         encoding: str | None = None,
     ) -> Fetched:
         self.calls.append((method, url))
         self.bodies.append(
-            {"form": form, "json": json, "encoding": encoding, "headers": dict(headers or {})}
+            {
+                "form": form,
+                "json": json,
+                "data": data,
+                "encoding": encoding,
+                "headers": dict(headers or {}),
+            }
         )
         if url not in self.pages:
             self.missing.append(url)
