@@ -688,8 +688,10 @@ before it. An element starts before what it contains. Chapters before the first 
 heading whose `title` is declared and empty MUST be skipped. A chapter's own `volume` wins over its
 position.
 
-Volumes are assigned in document order, before `sort_by` and `reverse`, and numbering carries on from page
-to page.
+Chapters are matched to headings in document order, across all pages, before `sort_by` and `reverse`. The
+volumes are numbered after that, in the order of their chapters, so volume 1 holds the first chapters also
+on a page that lists the newest first. Volumes of `chapters_per_volume` are counted from the first chapter.
+A number that the site gives is kept.
 
 ### 7.7 Chapter
 

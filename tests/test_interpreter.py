@@ -234,6 +234,30 @@ class TestTableOfContents:
         )
         assert [c.volume for c in novel.chapters] == [1, 1, 2]
 
+    def test_volumes_by_size_count_from_the_first_chapter_of_a_reversed_list(self, site):
+        toc = {
+            "request": SPEC["toc"]["request"],
+            "items": {**SPEC["toc"]["items"], "reverse": True},
+        }
+        novel = Interpreter(spec(toc=toc, chapters_per_volume=2), site).read_novel(
+            "https://e.test/novel/x"
+        )
+        assert [(c.title, c.volume) for c in novel.chapters] == [
+            ("Ch 3", 1),
+            ("Ch 2", 1),
+            ("Ch 1", 2),
+        ]
+
+    def test_headings_of_a_reversed_list_are_numbered_from_the_first_chapter(self, site):
+        toc = {**SPEC["toc"], "items": {**SPEC["toc"]["items"], "reverse": True}}
+        novel = Interpreter(spec(toc=toc), site).read_novel("https://e.test/novel/x")
+        assert [(c.title, c.volume) for c in novel.chapters] == [
+            ("Ch 3", 1),
+            ("Ch 2", 2),
+            ("Ch 1", 2),
+        ]
+        assert [(v.id, v.title) for v in novel.volumes] == [(1, "Volume Two"), (2, "Volume One")]
+
     def test_most_sources_declare_nothing_and_get_one_volume(self, site):
         no_volumes = dict(SPEC["toc"])
         no_volumes.pop("volumes")

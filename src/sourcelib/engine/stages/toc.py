@@ -1,7 +1,7 @@
 """The table of contents.
 
-Sorting runs after volume assignment: assignment is positional in document order and a sorted
-list has no positions to read.
+Headings are matched to chapters before sorting, as a sorted list has no positions to read. The
+volumes are numbered after it, so that the first one holds the first chapters.
 """
 
 from __future__ import annotations
@@ -54,10 +54,23 @@ def read_toc(crawl: Crawl, novel: Novel, url: str) -> None:
     hooked = _hooked_volumes(crawl, document)
     if hooked:
         titles.update(hooked)
-    elif stage.volumes is None:
-        group_by_size(rows, crawl.spec.chapters_per_volume)
 
-    assemble(novel, sort_rows(rows, chapters), titles)
+    rows = sort_rows(rows, chapters)
+    if not hooked and stage.volumes is None:
+        group_by_size(rows, crawl.spec.chapters_per_volume)
+    elif not hooked and "volume" not in chapters.fields:
+        titles = _renumber(rows, titles)
+
+    assemble(novel, rows, titles)
+
+
+def _renumber(rows: Sequence[Row], titles: dict[int, str]) -> dict[int, str]:
+    """Number the volumes as their chapters come, on a page that lists the newest volume first."""
+    numbers: dict[int, int] = {}
+    for row in rows:
+        old = as_int(row.get("volume")) or 1
+        row.fields["volume"] = numbers.setdefault(old, len(numbers) + 1)
+    return {new: titles.get(old, "") for old, new in numbers.items()}
 
 
 def _headings(
