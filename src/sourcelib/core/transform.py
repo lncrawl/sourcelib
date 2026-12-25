@@ -412,8 +412,17 @@ def _inner_html(node: Any) -> str:
 # --------------------------------------------------------------------------------------- #
 
 
+def uniform_newlines(markup: str) -> str:
+    """*markup* with every line ending as `\n`, which is how a browser reads it.
+
+    The Windows builds of lxml carry an older libxml2 that keeps a `\r`, so one page gave different
+    text on different systems.
+    """
+    return markup.replace("\r\n", "\n").replace("\r", "\n")
+
+
 def _parse_html(value: Any, parser: Any = DEFAULT_PARSER) -> Tag:
-    return BeautifulSoup(_text_of(value), str(parser))
+    return BeautifulSoup(uniform_newlines(_text_of(value)), str(parser))
 
 
 def _text(node: Any) -> str:

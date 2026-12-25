@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- **A page reads the same on Windows as elsewhere.** The parser in Windows builds of `lxml` kept the line endings some sites send, so text from them had stray characters and their recordings failed to replay there. Nothing changes on Linux and macOS.
+
 ## [0.5.2] - 2026-12-25
 
 ### Fixed

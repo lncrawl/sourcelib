@@ -33,6 +33,23 @@ def read(page, kind=None, context=None, **fields):
     return extract(Extractor.model_validate(fields), page, kind=kind, context=context)
 
 
+class TestLineEndings:
+    """A parser may keep them as the site sent them, and which one does depends on the system."""
+
+    @pytest.mark.parametrize("parser", ["lxml", "html.parser"])
+    def test_a_page_has_one_kind(self, parser):
+        page = Document.from_html("<p>one\r\ntwo\rthree\nfour</p>", parser=parser)
+        assert page.node is not None
+        assert page.node.get_text() == "one\ntwo\nthree\nfour"
+
+    @pytest.mark.parametrize("parser", ["lxml", "html.parser"])
+    def test_so_does_markup_inside_a_value(self, parser):
+        page = Document.from_json({"text": "<p>one\r\ntwo</p>"})
+        assert (
+            read(page, json="text", pipe=[{"parse_html": {"parser": parser}}, "text"]) == "one\ntwo"
+        )
+
+
 class TestReadJsonPath:
     def test_dollar_is_the_whole_body(self):
         assert read_json_path([1, 2], "$") == [1, 2]

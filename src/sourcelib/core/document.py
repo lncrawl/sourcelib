@@ -13,7 +13,7 @@ from typing import Any
 
 from bs4 import BeautifulSoup, Tag, XMLParsedAsHTMLWarning
 
-from sourcelib.core.transform import DEFAULT_PARSER
+from sourcelib.core.transform import DEFAULT_PARSER, uniform_newlines
 
 __all__ = ["DEFAULT_PARSER", "Document"]
 
@@ -48,7 +48,7 @@ class Document:
             # A feed is a legitimate source document and lxml reads one correctly; the warning
             # would otherwise print a paragraph per page.
             warnings.simplefilter("ignore", XMLParsedAsHTMLWarning)
-            node = BeautifulSoup(markup, parser)
+            node = BeautifulSoup(uniform_newlines(markup), parser)
         return cls(url=url, node=node, text=markup, headers=headers)
 
     @classmethod
