@@ -96,6 +96,20 @@ class TestDraft:
         assert result.base == "right"
         assert (result.attempts[0].readable, result.attempts[0].sampled) == (2, 3)
 
+    def test_a_browser_is_opened_only_when_nothing_else_reads_the_site(self, repo):
+        rendering = base("ul.list a", "#text").replace(
+            "page: novel", "get: '{novel_url}', render: true"
+        )
+        (repo / "base" / "a-rendering.yaml").write_text(rendering, encoding="utf-8")
+        site = MappingFetcher(PAGES)
+        assert draft("https://e.test/novel/one/", site, repo).base == "right"
+        assert "RENDER" not in [method for method, _ in site.calls]
+
+        for name in ("right", "greedy", "blind", "other"):
+            (repo / "base" / f"{name}.yaml").unlink()
+        assert draft("https://e.test/novel/one/", site, repo).base == "a-rendering"
+        assert "RENDER" in [method for method, _ in site.calls]
+
     def test_the_same_notice_for_every_chapter_is_not_a_chapter(self, repo):
         locked = {url: f"<div id='text'>{words('Log in')}</div>" for url in PAGES if "one/" in url}
         pages = {**PAGES, **locked, "https://e.test/novel/one/": NOVEL}

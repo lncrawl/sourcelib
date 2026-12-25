@@ -19,7 +19,7 @@ from urllib.parse import urljoin, urlsplit
 
 from sourcelib.core.document import Document
 from sourcelib.core.urls import normalise_host, origin_of
-from sourcelib.net.protocol import Fetched, Fetcher
+from sourcelib.net.protocol import Fetched, Fetcher, FetchError
 from sourcelib.repository import Repository
 from sourcelib.tools.trial import Trial, run_trial
 
@@ -56,12 +56,19 @@ class SharingFetcher:
         self._inner = inner
         self._answers: dict[str, Future[Fetched]] = {}
         self._lock = Lock()
+        #: Whether a page may be opened in a browser, and whether a base wanted one while it was not.
+        #: One render can wait a minute for something the page of another platform never shows.
+        self.may_render = False
+        self.wanted_render = False
 
     def fetch(self, method: str, url: str, **options: Any) -> Fetched:
         key = repr((method, url, sorted((k, repr(v)) for k, v in options.items() if v)))
         return self._once(key, lambda: self._inner.fetch(method, url, **options))
 
     def render(self, url: str, *, wait_for: str | None = None) -> Fetched:
+        if not self.may_render:
+            self.wanted_render = True
+            raise FetchError(f"{url} was not opened in a browser")
         key = repr(("RENDER", url, wait_for))
         return self._once(key, lambda: self._inner.render(url, wait_for=wait_for))
 
@@ -167,14 +174,31 @@ def draft(url: str, fetcher: Fetcher, root: Path, bases: list[str] | None = None
 
     result = Draft(host=host, url=url, text=blank(origin))
     for target in targets:
-        result.url = target
-        result.attempts = _try_all(names, target, origin, host, repository, shared)
-        best = next((a for a in result.attempts if a.ok), None)
-        if best is not None:
-            result.base = best.base
-            result.text = _extending(best.base, origin)
-            break
+        if _settle(result, target, names, origin, repository, shared):
+            return result
+    if targets and shared.wanted_render:
+        shared.may_render = True
+        _settle(result, targets[0], names, origin, repository, shared)
     return result
+
+
+def _settle(
+    result: Draft,
+    url: str,
+    names: list[str],
+    origin: str,
+    repository: Repository,
+    fetcher: Fetcher,
+) -> bool:
+    """Try every base on *url* and record the outcome. True if one reads it."""
+    result.url = url
+    result.attempts = _try_all(names, url, origin, result.host, repository, fetcher)
+    best = next((a for a in result.attempts if a.ok), None)
+    if best is None:
+        return False
+    result.base = best.base
+    result.text = _extending(best.base, origin)
+    return True
 
 
 def novel_links(document: Document) -> list[str]:
