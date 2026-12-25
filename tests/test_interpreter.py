@@ -177,6 +177,32 @@ class TestLanguage:
         assert novel.language == "pt"
 
 
+class TestOptionalMetadata:
+    def read(self, page, **stage):
+        novel = {"title": {"css": "h1"}, **stage}
+        page += '<ul><li class="ch"><a href="/c/1">Ch 1</a></li></ul>'
+        site = MappingFetcher({"https://e.test/novel/x": page})
+        interpreter = Interpreter(spec(novel=novel), site)
+        return interpreter.read_novel("https://e.test/novel/x"), interpreter
+
+    def test_they_are_read_and_tidied(self):
+        novel, _ = self.read(
+            "<h1>A Tale</h1><b>Status: Completed (1 200)</b>"
+            "<i>a tale / 物語 / Une histoire / 物語</i><u>Ann</u><u>Ben</u>",
+            status={"css": "b"},
+            alt_titles={"css": "i", "pipe": [{"split": "/"}, "trim", "unique"]},
+            translators={"css": "u", "all": True},
+        )
+        assert novel.status == "completed"
+        assert novel.alt_titles == ["物語", "Une histoire"]
+        assert novel.translators == ["Ann", "Ben"]
+
+    def test_a_site_without_them_is_not_warned_about(self):
+        novel, interpreter = self.read("<h1>A Tale</h1>", status={"css": "b"})
+        assert (novel.status, novel.alt_titles, novel.translators) == (None, [], [])
+        assert not any("status" in warning for warning in interpreter.report.warnings)
+
+
 class TestTableOfContents:
     def test_chapters_are_numbered_from_one_in_order(self, site):
         novel = Interpreter(spec(), site).read_novel("https://e.test/novel/x")

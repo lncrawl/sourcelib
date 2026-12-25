@@ -43,6 +43,8 @@ INLINE_WRAPPERS: tuple[str, ...] = ("a", "abbr", "acronym", "label", "span", "ti
 #: the URL default rather than the general one.
 _DEFAULT_PIPES: dict[str, list[Any]] = {
     "tags": ["trim", "collapse_spaces", "drop_empty", "unique"],
+    "alt_titles": ["trim", "collapse_spaces", "drop_empty", "unique"],
+    "translators": ["trim", "collapse_spaces", "drop_empty", "unique"],
     "synopsis": [{"unwrap": list(INLINE_WRAPPERS)}, "paragraphs"],
     "body": [{"unwrap": list(INLINE_WRAPPERS)}, "paragraphs"],
     "url": ["trim"],

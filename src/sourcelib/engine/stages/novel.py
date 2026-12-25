@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from sourcelib.core.document import Document
+from sourcelib.core.status import parse_status
 from sourcelib.core.values import is_blank
 from sourcelib.engine.crawl import Crawl
 from sourcelib.engine.report import CrawlError
@@ -69,6 +70,15 @@ def read_novel(crawl: Crawl, url: str) -> Novel:
     novel.tags = as_strings(_field(crawl, stage, "tags", document))
     novel.synopsis = text(_field(crawl, stage, "synopsis", document))
     novel.language = _language(crawl, stage, document)
+
+    # Most sites leave these out, so their absence is not worth a warning.
+    novel.status = parse_status(text(_field(crawl, stage, "status", document)))
+    novel.alt_titles = [
+        title
+        for title in as_strings(_field(crawl, stage, "alt_titles", document))
+        if title.casefold() != novel.title.casefold()
+    ]
+    novel.translators = as_strings(_field(crawl, stage, "translators", document))
 
     for name in _OPTIONAL:
         if not getattr(novel, "cover_url" if name == "cover" else name):

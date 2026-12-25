@@ -79,6 +79,10 @@ class Novel:
     synopsis: str = ""
     tags: list[str] = field(default_factory=list)
     language: str | None = None
+    #: One of ``STATUSES`` in :mod:`sourcelib.core.status`, or None where the site does not say.
+    status: str | None = None
+    alt_titles: list[str] = field(default_factory=list)
+    translators: list[str] = field(default_factory=list)
     is_manga: bool | None = None
     is_mtl: bool | None = None
     volumes: list[Volume] = field(default_factory=list)

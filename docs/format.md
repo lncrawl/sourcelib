@@ -2,7 +2,7 @@
 
 | Version | `spec: 1`                                                                                 |
 | ------- | ----------------------------------------------------------------------------------------- |
-| Revised | 2026-12-24                                                                                |
+| Revised | 2026-12-25                                                                                |
 | Schema  | [source.v1.json](https://github.com/lncrawl/sources/blob/main/schema/source.v1.json)      |
 | Related | [Repository contract](repository.md) (normative), [Design notes](design.md) (informative) |
 
@@ -640,6 +640,9 @@ smallest first, and a row without a number comes after every row with one. Rows 
 | `tags`     | Genres and tags                    | None                                                                 |
 | `synopsis` | The description                    | `og:description`, then the `description` meta tag, then JSON-LD `description` |
 | `language` | The novel's language               | See below                                                            |
+| `status`   | Whether the novel is still going   | None                                                                 |
+| `alt_titles` | Other titles of the novel        | None                                                                 |
+| `translators` | The translators' names          | None                                                                 |
 
 The last column also applies where a declared field comes out empty. A spec declares a field only where
 the page does not describe itself well.
@@ -647,6 +650,19 @@ the page does not describe itself well.
 **Language** is the first of these that is present: `<html lang>`, then `og:locale`, then
 `novel.language`, then the spec's `language`. Only the primary subtag is kept, so `en-US` is `en`. With
 none, the language is unknown.
+
+**Status** becomes one of four values, by the first of these words in what was read, in any case. Where the
+script separates words, a word next to another letter does not count. Text around the word is fine, as in
+`336 Chapters (Ongoing)`, and text without any of them is no status.
+
+| Value       | Words |
+| ----------- | ----- |
+| `ongoing`   | `ongoing`, `on going`, `on-going`, `in progress`, `releasing`, `publishing`, `active`, `en curso`, `em andamento`, `en cours`, `berjalan`, `devam ediyor`, `đang tiến hành`, `đang ra`, `в процессе`, `продолжается`, `активен`, `连载`, `連載`, `연재` |
+| `completed` | `completed`, `complete`, `finished`, `ended`, `completado`, `finalizado`, `completo`, `concluído`, `terminé`, `tamat`, `tamamlandı`, `hoàn thành`, `завершен`, `завершён`, `завершено`, `完结`, `完結`, `已完成`, `完本`, `완결` |
+| `hiatus`    | `hiatus`, `on hold`, `on-hold`, `paused`, `pausado`, `en pause`, `tạm ngưng`, `заморожен`, `приостановлен`, `休刊`, `휴재` |
+| `cancelled` | `cancelled`, `canceled`, `dropped`, `discontinued`, `abandoned`, `cancelado`, `abandonné`, `đã dừng`, `заброшен` |
+
+A title in `alt_titles` that is the novel's own title is left out.
 
 ### 7.5 Table of contents
 
@@ -799,7 +815,7 @@ A field with no `pipe` gets the default for its name, wherever it is declared:
 | Field              | Default pipe                                                          |
 | ------------------ | --------------------------------------------------------------------- |
 | `url`, `cover`     | `trim`                                                                |
-| `tags`             | `trim`, `collapse_spaces`, `drop_empty`, `unique`                     |
+| `tags`, `alt_titles`, `translators` | `trim`, `collapse_spaces`, `drop_empty`, `unique`    |
 | `synopsis`, `body` | `unwrap` of `a`, `abbr`, `acronym`, `label`, `span`, `time`, then `paragraphs` |
 | anything else      | `trim`, `collapse_spaces`                                             |
 
@@ -820,7 +836,7 @@ A hook serves one of a closed set of points:
 | -------------------------------------------------------------------------------------------------- | --------------------------- |
 | `search.request`, `novel.request`, `toc.request`, `chapter.request`                                | How the stage's document is fetched |
 | `search.items`, `toc.items`, `toc.volumes`                                                         | The stage's rows            |
-| `novel.title`, `novel.cover`, `novel.authors`, `novel.tags`, `novel.synopsis`, `novel.language`    | A field of the novel        |
+| `novel.title`, `novel.cover`, `novel.authors`, `novel.tags`, `novel.synopsis`, `novel.language`, `novel.status`, `novel.alt_titles`, `novel.translators` | A field of the novel |
 | `chapter.url`, `chapter.body`                                                                      | A field of the chapter      |
 | `login`                                                                                            | Signing in                  |
 | `check_response`                                                                                   | Telling a page from a refusal |
@@ -994,6 +1010,8 @@ Corrected, where the draft contradicted itself or the implementation:
 - An item field built from an empty sibling is empty, and its row is skipped (§7.2). It ended the crawl.
 - `{username}` and `{password}` are gone. There was nowhere a spec could use them.
 - `search.request` is given the query (§9.3).
+
+Added: `status`, `alt_titles` and `translators` of the novel (§7.4).
 
 Written down for the first time: what counts as empty (§2), the syntax of JSON paths (§4.4) and templates
 (§5.1), what each combination of sources reads (§4.2), what each hook is given and returns (§9.3), how a

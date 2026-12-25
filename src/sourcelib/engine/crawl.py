@@ -27,7 +27,20 @@ from sourcelib.spec.model import Extractor, ItemList, Request, SourceSpec
 __all__ = ["KINDS", "Crawl"]
 
 #: The row and novel fields whose name selects a default pipe (section 8.8).
-KINDS = {name: name for name in ("title", "cover", "authors", "tags", "synopsis", "url", "body")}
+KINDS = {
+    name: name
+    for name in (
+        "title",
+        "cover",
+        "authors",
+        "tags",
+        "synopsis",
+        "alt_titles",
+        "translators",
+        "url",
+        "body",
+    )
+}
 
 
 class Crawl:

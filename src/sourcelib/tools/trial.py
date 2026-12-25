@@ -220,7 +220,17 @@ def run_trial(
 
 
 #: What a fixture stores and compares.
-COMPARED = ("title", "cover_url", "authors", "tags", "synopsis", "language")
+COMPARED = (
+    "title",
+    "cover_url",
+    "authors",
+    "tags",
+    "synopsis",
+    "language",
+    "status",
+    "alt_titles",
+    "translators",
+)
 
 
 def summarise(novel: Novel, sampled: list[dict[str, Any]]) -> dict[str, Any]:
@@ -281,6 +291,9 @@ def _note_novel(note: Any, novel: Novel) -> None:
         ("synopsis", novel.synopsis),
     ):
         note(f"novel.{name}", bool(value), "", value, required=False)
+    for name in ("status", "alt_titles", "translators"):
+        if value := getattr(novel, name):
+            note(f"novel.{name}", True, "", value, required=False)
 
 
 def _sample(novel: Novel, count: int) -> list[Chapter]:

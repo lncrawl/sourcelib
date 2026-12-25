@@ -2,7 +2,11 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.5.0] - 2026-12-25
+
+### Added
+
+- **A definition can read a novel's `status`, `alt_titles` and `translators`.** The status becomes `ongoing`, `completed`, `hiatus` or `cancelled` whatever language the site uses. Recordings made before this still replay.
 
 ### Changed
 
@@ -260,6 +264,7 @@ First release. Implements [RFC-0001](docs/0001-source-definition.md) at `spec: 1
 - IDNA2008 is required, not the standard library's codec.
 - Fetching is an extra. A base install validates, resolves and transforms with no HTTP stack.
 
+[0.5.0]: https://github.com/lncrawl/sourcelib/compare/v0.4.3...v0.5.0
 [0.4.3]: https://github.com/lncrawl/sourcelib/compare/v0.4.2...v0.4.3
 [0.4.2]: https://github.com/lncrawl/sourcelib/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/lncrawl/sourcelib/compare/v0.4.0...v0.4.1

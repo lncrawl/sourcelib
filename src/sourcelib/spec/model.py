@@ -48,7 +48,17 @@ HookPoint = str
 #: than listed separately, so the two can never disagree (format section 9.1).
 STAGE_FIELDS: dict[str, tuple[str, ...]] = {
     "search": ("items",),
-    "novel": ("title", "cover", "authors", "tags", "synopsis", "language"),
+    "novel": (
+        "title",
+        "cover",
+        "authors",
+        "tags",
+        "synopsis",
+        "language",
+        "status",
+        "alt_titles",
+        "translators",
+    ),
     "toc": ("items", "volumes"),
     "chapter": ("url", "body"),
 }
@@ -457,6 +467,14 @@ class NovelStage(Node):
         default=None,
         description="A per-novel language, for hosts serving more than one.",
     )
+    status: Extractor | None = Field(
+        default=None,
+        description="Whether the novel is ongoing, completed, on hiatus or cancelled, in the words of the site.",
+    )
+    alt_titles: Extractor | None = Field(
+        default=None, description="Other titles of the novel, such as the original one."
+    )
+    translators: Extractor | None = Field(default=None, description="The translators' names.")
 
 
 class TocStage(Node):
