@@ -16,12 +16,15 @@ import json
 from pathlib import Path
 from typing import Any
 
+from sourcelib.core.template import FILTERS, STAGES, allowed_roots
+from sourcelib.core.transform import REGISTRY, StepSpec, needs_argument
 from sourcelib.core.version import __version__
-from sourcelib.spec.model import SourceSpec
+from sourcelib.spec.model import SourceSpec, hook_points
 
 __all__ = [
     "GENERATOR_KEY",
     "SCHEMA_ID",
+    "TEMPLATES_KEY",
     "build",
     "generator",
     "is_current",
@@ -33,6 +36,10 @@ SCHEMA_ID = "https://raw.githubusercontent.com/lncrawl/sources/main/schema/sourc
 
 #: The keyword carrying the pip requirement that reproduces this file.
 GENERATOR_KEY = "x-generator"
+
+#: The keyword naming the placeholders each stage can use in a template, those that `paginate` and
+#: the fields of a row add, and the filters.
+TEMPLATES_KEY = "x-templates"
 
 
 def generator() -> str:
@@ -65,6 +72,101 @@ def _allow_deletion(schema: dict[str, Any]) -> None:
             properties[name] = {"anyOf": [entry, {"type": "null"}], **kept}
 
 
+#: What `attr` takes besides the name of any attribute, and the attributes specs mostly read.
+_ATTRS = ["text", "html", "outer_html", "href", "src", "data-src", "content", "title", "value"]
+
+#: The fields each kind of row is read for, by the model holding them.
+_ROW_FIELDS = {
+    "ItemList": {
+        "title": "The chapter or volume title.",
+        "url": "The chapter URL.",
+        "volume": "The number of the volume the chapter is in.",
+    },
+    "SearchStage": {
+        "title": "The novel title.",
+        "url": "The novel URL.",
+        "info": "A line shown next to the result, such as its latest chapter.",
+    },
+}
+
+
+def _step(spec: StepSpec) -> dict[str, Any]:
+    """The argument of one step: its first parameter, or a mapping of all of them."""
+    named = {name: {} for name in spec.parameters()}
+    shapes: list[dict[str, Any]] = [{}]
+    if len(named) > 1:
+        shapes.append({"type": "object", "properties": named})
+    return {"anyOf": shapes, "description": spec.does}
+
+
+def _steps() -> dict[str, Any]:
+    """One entry of a pipe: a step on its own, a step with its argument, or the name of a pipe."""
+    bare = [name for name in REGISTRY if not needs_argument(name)]
+    return {
+        "anyOf": [
+            *({"const": name, "description": REGISTRY[name].does} for name in bare),
+            {
+                "type": "object",
+                "properties": {k: _step(spec) for k, spec in REGISTRY.items() if spec.parameters()},
+                "maxProperties": 1,
+            },
+            {"type": "string"},
+        ]
+    }
+
+
+def _set_items(node: Any, entry: dict[str, Any]) -> None:
+    """Describe the entries of every list that *node* allows."""
+    if isinstance(node, dict):
+        if node.get("type") == "array":
+            node["items"] = entry
+            return
+        for value in node.values():
+            _set_items(value, entry)
+    elif isinstance(node, list):
+        for value in node:
+            _set_items(value, entry)
+
+
+def _add_vocabulary(schema: dict[str, Any]) -> None:
+    """Name what a document can say where the model only knows it takes text.
+
+    The steps, the hook points and the fields of a row are closed or nearly so, and an editor can
+    only suggest what the schema spells out. None of it refuses a document the model accepts.
+    """
+    schema["$defs"]["Step"] = _steps()
+    step = {"$ref": "#/$defs/Step"}
+    _set_items(schema["properties"]["pipes"], step)
+    schema["properties"]["parser"]["examples"] = ["lxml", "html.parser"]
+    for shape in schema["properties"]["hooks"]["anyOf"][0]["anyOf"]:
+        if shape["type"] == "object":
+            shape["properties"] = {point: {"type": "string"} for point in sorted(hook_points())}
+
+    for name, definition in schema["$defs"].items():
+        properties = definition.get("properties", {})
+        if "pipe" in properties:
+            _set_items(properties["pipe"], step)
+        if "attr" in properties:
+            properties["attr"]["examples"] = _ATTRS
+            _set_items(properties["attr"], {"type": "string", "examples": _ATTRS})
+        if "page" in properties and "paginate" in properties:
+            properties["page"]["examples"] = [stage for stage in STAGES if stage != "var"]
+        if name in _ROW_FIELDS:
+            rows = properties["fields"]["anyOf"][0]
+            rows["properties"] = {
+                field: {**rows["additionalProperties"], "description": text}
+                for field, text in _ROW_FIELDS[name].items()
+            }
+
+    everywhere = allowed_roots("var")
+    schema[TEMPLATES_KEY] = {
+        "stages": {stage: sorted(allowed_roots(stage)) for stage in STAGES},
+        "paginate": sorted(allowed_roots("var", in_paginate=True) - everywhere),
+        "fields": sorted(allowed_roots("var", in_item=True) - everywhere),
+        "filters": list(FILTERS),
+    }
+
+
 def build() -> dict[str, Any]:
     """The JSON Schema for one source definition."""
     schema = SourceSpec.model_json_schema(by_alias=True, mode="validation")
@@ -76,6 +178,7 @@ def build() -> dict[str, Any]:
         "the Source Definition Format."
     )
     _allow_deletion(schema)
+    _add_vocabulary(schema)
     schema[GENERATOR_KEY] = generator()
     return schema
 

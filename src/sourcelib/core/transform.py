@@ -93,13 +93,28 @@ class StepError(Exception):
 class StepSpec:
     """One registry entry: what it consumes, what it produces, and how."""
 
-    __slots__ = ("name", "takes", "gives", "fn")
+    __slots__ = ("name", "takes", "gives", "fn", "does")
 
-    def __init__(self, name: str, takes: Kind, gives: Kind, fn: Callable[..., Any]) -> None:
+    def __init__(
+        self, name: str, takes: Kind, gives: Kind, fn: Callable[..., Any], does: str = ""
+    ) -> None:
         self.name = name
         self.takes = takes
         self.gives = gives
         self.fn = fn
+        #: One line for whoever is writing a pipe. An editor shows it.
+        self.does = does
+
+    def parameters(self) -> dict[str, bool]:
+        """The arguments it takes, by name, and whether each can be left out."""
+        found: dict[str, bool] = {}
+        for parameter in list(inspect.signature(self.fn).parameters.values())[1:]:
+            if parameter.kind is inspect.Parameter.VAR_KEYWORD:
+                # `with` is a reserved word, so `replace` takes it through its catch-all.
+                found["with"] = True
+            else:
+                found[parameter.name] = parameter.default is not inspect.Parameter.empty
+        return found
 
     def __repr__(self) -> str:  # pragma: no cover - debugging aid
         return f"StepSpec({self.name!r}, {self.takes} -> {self.gives})"
@@ -556,43 +571,231 @@ def _lines_to_html(values: Any, tag: Any = "p", attr: Any = None) -> str:
 # --------------------------------------------------------------------------------------- #
 
 
-def _entry(name: str, takes: Kind, gives: Kind, fn: Callable[..., Any]) -> tuple[str, StepSpec]:
-    return name, StepSpec(name, takes, gives, fn)
+def _entry(
+    name: str, takes: Kind, gives: Kind, fn: Callable[..., Any], does: str
+) -> tuple[str, StepSpec]:
+    return name, StepSpec(name, takes, gives, fn, does)
 
 
 REGISTRY: dict[str, StepSpec] = dict(
     [
-        _entry("strip_tags", NODE, NODE, _strip_tags),
-        _entry("strip_css", NODE, NODE, _strip_css),
-        _entry("strip_matching", NODE, NODE, _strip_matching),
-        _entry("unwrap", NODE, NODE, _unwrap),
-        _entry("unwrap_all", NODE, NODE, _unwrap_all),
-        _entry("keep_attrs", NODE, NODE, _keep_attrs),
-        _entry("unlazy_images", NODE, NODE, _unlazy_images),
-        _entry("drop_leading", NODE, NODE, _drop_leading),
-        _entry("drop_empty_nodes", NODE, NODE, _drop_empty_nodes),
-        _entry("paragraphs", NODE, HTML, _paragraphs),
-        _entry("inner_html", NODE, HTML, _inner_html),
-        _entry("parse_html", TEXT, NODE, _parse_html),
-        _entry("text", NODE, TEXT, _text),
-        _entry("trim", TEXT, TEXT, _trim),
-        _entry("collapse_spaces", TEXT, TEXT, _collapse_spaces),
-        _entry("lower", TEXT, TEXT, _lower),
-        _entry("title_case", TEXT, TEXT, _title_case),
-        _entry("normalize_unicode", TEXT, TEXT, _normalize_unicode),
-        _entry("strip_prefix", TEXT, TEXT, _strip_prefix),
-        _entry("strip_suffix", TEXT, TEXT, _strip_suffix),
-        _entry("replace", TEXT, TEXT, _replace),
-        _entry("regex", TEXT, TEXT, _regex),
-        _entry("reject", TEXT, TEXT, _reject),
-        _entry("split", TEXT, LIST, _split),
-        _entry("drop_empty", LIST, LIST, _drop_empty),
-        _entry("unique", LIST, LIST, _unique),
-        _entry("join", LIST, TEXT, _join),
-        _entry("max", LIST, TEXT, _max),
-        _entry("min", LIST, TEXT, _min),
-        _entry("count", LIST, TEXT, _count),
-        _entry("lines_to_html", LIST, HTML, _lines_to_html),
+        _entry(
+            "strip_tags",
+            NODE,
+            NODE,
+            _strip_tags,
+            "Removes these elements and their content.",
+        ),
+        _entry(
+            "strip_css",
+            NODE,
+            NODE,
+            _strip_css,
+            "Removes what these selectors match, and its content.",
+        ),
+        _entry(
+            "strip_matching",
+            NODE,
+            NODE,
+            _strip_matching,
+            "Removes elements whose text matches the pattern. Considers `tags`, or without it only elements that contain no others.",
+        ),
+        _entry(
+            "unwrap",
+            NODE,
+            NODE,
+            _unwrap,
+            "Removes these elements and keeps their content.",
+        ),
+        _entry(
+            "unwrap_all",
+            NODE,
+            NODE,
+            _unwrap_all,
+            "Removes every element inside the node and keeps the text.",
+        ),
+        _entry(
+            "keep_attrs",
+            NODE,
+            NODE,
+            _keep_attrs,
+            "Removes every other attribute, from the node and everything in it.",
+        ),
+        _entry(
+            "unlazy_images",
+            NODE,
+            NODE,
+            _unlazy_images,
+            "Sets each image's `src` to its lazy-loaded address.",
+        ),
+        _entry(
+            "drop_leading",
+            NODE,
+            NODE,
+            _drop_leading,
+            "Removes a heading among the first `within` children whose text matches, such as a repeated chapter title.",
+        ),
+        _entry(
+            "drop_empty_nodes",
+            NODE,
+            NODE,
+            _drop_empty_nodes,
+            "Removes elements with no text and no image.",
+        ),
+        _entry(
+            "paragraphs",
+            NODE,
+            HTML,
+            _paragraphs,
+            "Rebuilds the content as paragraphs. What most chapters need.",
+        ),
+        _entry(
+            "inner_html",
+            NODE,
+            HTML,
+            _inner_html,
+            "The markup inside the node.",
+        ),
+        _entry(
+            "parse_html",
+            TEXT,
+            NODE,
+            _parse_html,
+            "Parses text as markup.",
+        ),
+        _entry(
+            "text",
+            NODE,
+            TEXT,
+            _text,
+            "The text of the node and its descendants.",
+        ),
+        _entry(
+            "trim",
+            TEXT,
+            TEXT,
+            _trim,
+            "Removes whitespace at both ends.",
+        ),
+        _entry(
+            "collapse_spaces",
+            TEXT,
+            TEXT,
+            _collapse_spaces,
+            "Turns each run of whitespace into one space, and trims.",
+        ),
+        _entry(
+            "lower",
+            TEXT,
+            TEXT,
+            _lower,
+            "Lower case.",
+        ),
+        _entry(
+            "title_case",
+            TEXT,
+            TEXT,
+            _title_case,
+            "Upper-cases the first letter of each word and leaves the rest.",
+        ),
+        _entry(
+            "normalize_unicode",
+            TEXT,
+            TEXT,
+            _normalize_unicode,
+            "Normalises to `NFC`, `NFD`, `NFKC` or `NFKD`. The default is `NFKC`.",
+        ),
+        _entry(
+            "strip_prefix",
+            TEXT,
+            TEXT,
+            _strip_prefix,
+            "Removes this text from the start, if it is there.",
+        ),
+        _entry(
+            "strip_suffix",
+            TEXT,
+            TEXT,
+            _strip_suffix,
+            "Removes this text from the end, if it is there.",
+        ),
+        _entry(
+            "replace",
+            TEXT,
+            TEXT,
+            _replace,
+            "Replaces every match of the pattern. `with` may name groups as `\\1`.",
+        ),
+        _entry(
+            "regex",
+            TEXT,
+            TEXT,
+            _regex,
+            "Keeps the first group of the match, or the whole match without one. Empty where nothing matches.",
+        ),
+        _entry(
+            "reject",
+            TEXT,
+            TEXT,
+            _reject,
+            "Empty where the pattern matches, and otherwise unchanged.",
+        ),
+        _entry(
+            "split",
+            TEXT,
+            LIST,
+            _split,
+            "Splits at every separator and keeps empty entries.",
+        ),
+        _entry(
+            "drop_empty",
+            LIST,
+            LIST,
+            _drop_empty,
+            "Removes empty entries.",
+        ),
+        _entry(
+            "unique",
+            LIST,
+            LIST,
+            _unique,
+            "Keeps the first of each entry, in order.",
+        ),
+        _entry(
+            "join",
+            LIST,
+            TEXT,
+            _join,
+            "Joins the entries.",
+        ),
+        _entry(
+            "max",
+            LIST,
+            TEXT,
+            _max,
+            "The largest of the first numbers found in each entry.",
+        ),
+        _entry(
+            "min",
+            LIST,
+            TEXT,
+            _min,
+            "The smallest of the first numbers found in each entry.",
+        ),
+        _entry(
+            "count",
+            LIST,
+            TEXT,
+            _count,
+            "How many entries there are.",
+        ),
+        _entry(
+            "lines_to_html",
+            LIST,
+            HTML,
+            _lines_to_html,
+            "Wraps each entry that is not empty in `tag`, or in an empty `tag` with the entry as its `attr`.",
+        ),
     ]
 )
 
@@ -620,6 +823,11 @@ _PATTERNS: dict[str, tuple[str, bool]] = {
     "drop_leading": ("matches", False),
     "strip_matching": ("pattern", True),
 }
+
+
+def needs_argument(name: str) -> bool:
+    """Whether a step is of no use as a bare name."""
+    return name in _PATTERNS or not all(REGISTRY[name].parameters().values())
 
 
 def _check_argument(spec: StepSpec, argument: Any) -> None:

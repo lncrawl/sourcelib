@@ -19,6 +19,7 @@ from urllib.parse import quote, quote_plus
 __all__ = [
     "FILTERS",
     "PLACEHOLDER_ROOTS",
+    "STAGES",
     "TemplateError",
     "allowed_roots",
     "apply_filter",
@@ -56,6 +57,9 @@ _BY_STAGE: dict[str, frozenset[str]] = {
     # A var's own request is session-scoped, so it outlives every other placeholder.
     "var": frozenset(),
 }
+
+#: Every scope a template can sit in.
+STAGES: tuple[str, ...] = tuple(_BY_STAGE)
 
 
 class TemplateError(Exception):

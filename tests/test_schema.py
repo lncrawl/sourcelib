@@ -8,7 +8,8 @@ import json
 
 import pytest
 
-from sourcelib.spec.schema import build, render
+from sourcelib.core.transform import REGISTRY
+from sourcelib.spec.schema import TEMPLATES_KEY, build, render
 
 
 class TestKeys:
@@ -106,5 +107,53 @@ class TestDeletionIsRepresentable:
             "spec": 1,
             "base_url": "https://e.test/",
             "toc": {"request": {"from": None, "page": "novel"}},
+        }
+        jsonschema.Draft202012Validator(build()).validate(document)
+
+
+class TestVocabulary:
+    """What an editor can only suggest because the schema spells it out."""
+
+    def entries(self):
+        *bare, mapped, _pipe = build()["$defs"]["Step"]["anyOf"]
+        return {entry["const"]: entry["description"] for entry in bare}, mapped
+
+    def test_every_step_is_named_and_explained(self):
+        bare, mapped = self.entries()
+        steps = {**bare, **{k: v["description"] for k, v in mapped["properties"].items()}}
+        assert set(steps) == set(REGISTRY)
+        assert all(steps.values())
+
+    def test_a_step_without_a_use_as_a_bare_name_is_not_offered_as_one(self):
+        bare, mapped = self.entries()
+        assert "trim" in bare
+        assert not {"regex", "strip_css", "join"} & set(bare)
+        assert set(mapped["properties"]["replace"]["anyOf"][1]["properties"]) == {"pattern", "with"}
+
+    def test_rows_keep_accepting_fields_of_their_own(self):
+        rows = build()["$defs"]["ItemList"]["properties"]["fields"]["anyOf"][0]
+        assert set(rows["properties"]) == {"title", "url", "volume"}
+        assert rows["additionalProperties"]
+
+    def test_attributes_are_suggested_inside_a_list_too(self):
+        attr = build()["$defs"]["Extractor"]["properties"]["attr"]
+        listed = attr["anyOf"][0]["anyOf"][1]["items"]
+        assert listed["examples"] == attr["examples"]
+
+    def test_placeholders_follow_the_stage(self):
+        templates = build()[TEMPLATES_KEY]
+        assert "query" in templates["stages"]["search"]
+        assert "query" not in templates["stages"]["toc"]
+        assert templates["paginate"] == ["page", "request_url"]
+        assert templates["fields"] == ["item"]
+
+    def test_it_refuses_nothing_the_model_accepts(self):
+        jsonschema = pytest.importorskip("jsonschema")
+        document = {
+            "spec": 1,
+            "hooks": {"chapter.body": "hooks/a.py"},
+            "pipes": {"own": ["trim", {"regex": {"pattern": "a", "group": 0}}]},
+            "novel": {"title": {"css": "h1", "attr": "data-x", "pipe": ["own", {"join": ", "}]}},
+            "toc": {"items": {"css": "a", "fields": {"date": {"css": "i"}, "url": "{origin}/x"}}},
         }
         jsonschema.Draft202012Validator(build()).validate(document)

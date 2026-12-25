@@ -187,7 +187,8 @@ Checks 2 to 9, 11 and 12 also apply to an abstract or disabled spec, as far as w
 
 The [JSON Schema](https://github.com/lncrawl/sources/blob/main/schema/source.v1.json) [JSONSCHEMA] is
 generated from the implementation's model and records the version that generated it. It validates raw
-documents, so every key but `spec` also accepts `null`. It covers check 1 and not the rest.
+documents, so every key but `spec` also accepts `null`. It covers check 1 and not the rest. It also names
+the steps, hook points, usual row fields and placeholders, for editors to suggest.
 
 Where the schema and this document disagree, this document is right.
 
