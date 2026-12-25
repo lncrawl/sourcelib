@@ -15,6 +15,7 @@ its value would delete rows while the crawl still reported success.
 
 from __future__ import annotations
 
+import html
 import inspect
 import re
 import unicodedata
@@ -22,8 +23,8 @@ import warnings
 from collections.abc import Callable, Sequence
 from typing import Any
 
-from bs4 import BeautifulSoup, Comment, MarkupResemblesLocatorWarning, Tag
-from bs4.element import NavigableString
+from bs4 import BeautifulSoup, MarkupResemblesLocatorWarning, Tag
+from bs4.element import NavigableString, PreformattedString
 
 from sourcelib.core.values import as_list as _as_list
 from sourcelib.core.values import is_blank as _is_empty
@@ -68,6 +69,13 @@ DEFAULT_BLOCK_TAGS: tuple[str, ...] = (
     "main",
     "p",
     "section",
+)
+
+#: A `<` in plain text, told from one that starts an element a site puts inside a line.
+_NOT_MARKUP = re.compile(
+    r"<(?!/?(?:a|abbr|b|big|br|cite|code|del|em|font|hr|i|img|ins|mark|p|q|rb|rp|rt|ruby|s|small|"
+    r"span|strike|strong|sub|sup|tt|u|wbr)\b[^<>]*>)",
+    re.IGNORECASE,
 )
 
 #: Elements `paragraphs` emits whole, with attributes, without descending into them.
@@ -361,10 +369,12 @@ def _paragraphs(node: Any, block_tags: Any = None, preserve: Any = None) -> str:
 
     def walk(parent: Tag) -> None:
         for child in list(parent.children):
-            if isinstance(child, Comment):
+            if isinstance(child, PreformattedString):
                 continue
             if isinstance(child, NavigableString):
-                current.append(str(child))
+                # The tree holds `<` and `&` bare. Left that way, `<Fire Ball>` in a story would be
+                # read back as a tag and disappear.
+                current.append(html.escape(str(child), quote=False))
                 continue
             if not isinstance(child, Tag):
                 continue
@@ -561,8 +571,10 @@ def _lines_to_html(values: Any, tag: Any = "p", attr: Any = None) -> str:
             continue
         if attr:
             out.append(f'<{name} {attr}="{text}"/>')
+        elif isinstance(value, Tag):
+            out.append(f"<{name}>{html.escape(text, quote=False)}</{name}>")
         else:
-            out.append(f"<{name}>{text}</{name}>")
+            out.append(f"<{name}>{_NOT_MARKUP.sub('&lt;', text)}</{name}>")
     return "".join(out)
 
 

@@ -173,6 +173,21 @@ class TestListSteps:
     def test_lines_to_html_skips_blank_entries(self):
         assert apply_step(["a", "  ", "b"], "lines_to_html") == "<p>a</p><p>b</p>"
 
+    def test_lines_to_html_keeps_text_in_angle_brackets(self):
+        assert apply_step(["<Fire Ball> hits", "1 < 2"], "lines_to_html") == (
+            "<p>&lt;Fire Ball> hits</p><p>1 &lt; 2</p>"
+        )
+
+    def test_lines_to_html_keeps_markup_in_an_entry(self):
+        lines = ["a <em>b</em><br/>", '<img src="x.jpg"/>']
+        assert apply_step(lines, "lines_to_html") == (
+            '<p>a <em>b</em><br/></p><p><img src="x.jpg"/></p>'
+        )
+
+    def test_lines_to_html_escapes_the_text_of_a_node(self):
+        nodes = soup("<p>&lt;b&gt; &amp; c</p>").select("p")
+        assert apply_step(nodes, "lines_to_html") == "<p>&lt;b&gt; &amp; c</p>"
+
 
 class TestNodeSteps:
     def test_strip_tags_removes_content_too(self):
@@ -249,6 +264,12 @@ class TestParagraphs:
     def test_block_tags_become_paragraphs(self):
         assert apply_step(soup("<div><div>a</div><div>b</div></div>"), "paragraphs") == (
             "<p>a</p><p>b</p>"
+        )
+
+    def test_text_in_angle_brackets_stays_text(self):
+        node = soup("<div><p>&lt;Fire Ball&gt; &amp; <b>&lt;Status&gt;</b></p>&lt;!x</div>")
+        assert apply_step(node, "paragraphs") == (
+            "<p>&lt;Fire Ball&gt; &amp; <b>&lt;Status&gt;</b></p><p>&lt;!x</p>"
         )
 
     def test_br_ends_a_paragraph(self):

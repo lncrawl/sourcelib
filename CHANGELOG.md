@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.2] - 2026-12-25
+
+### Fixed
+
+- **Text in angle brackets is no longer lost from a chapter.** `paragraphs` wrote the text of a page without escaping it, so `<Fire Ball>` or `<Status>` in a story came out as an unknown tag, which readers do not show. A stray `<!` could also break the e-book made from it. `lines_to_html` had the same fault. Chapters that hold a `<`, `>` or `&` now come out different, so download them again to get the missing words.
+
 ## [0.5.1] - 2026-12-25
 
 ### Added
@@ -270,6 +276,7 @@ First release. Implements [RFC-0001](docs/0001-source-definition.md) at `spec: 1
 - IDNA2008 is required, not the standard library's codec.
 - Fetching is an extra. A base install validates, resolves and transforms with no HTTP stack.
 
+[0.5.2]: https://github.com/lncrawl/sourcelib/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/lncrawl/sourcelib/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/lncrawl/sourcelib/compare/v0.4.3...v0.5.0
 [0.4.3]: https://github.com/lncrawl/sourcelib/compare/v0.4.2...v0.4.3

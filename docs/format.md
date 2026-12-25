@@ -773,7 +773,7 @@ A parameter ending in `?` may be left out. `names` and `selectors` are a string 
 | `join(separator)`                   | Joins the entries                                                                        |
 | `max`, `min`                        | The largest or smallest of the first numbers found in each entry, spelled as it was. Empty where there are none |
 | `count`                             | How many entries there are                                                               |
-| `lines_to_html(tag?, attr?)`        | Wraps each entry that is not empty in `tag` (default `p`), or in an empty `tag` with the entry as its `attr` |
+| `lines_to_html(tag?, attr?)`        | Wraps each entry that is not empty in `tag` (default `p`), or in an empty `tag` with the entry as its `attr`. A `<` that starts no HTML element is escaped |
 
 Regular expressions are Python's [PYRE], and match anywhere unless anchored.
 
@@ -786,7 +786,7 @@ Regular expressions are Python's [PYRE], and match anywhere unless anchored.
 - An element in `block_tags`, and any `br` or `hr`, ends one paragraph and starts the next. The default is
   `article`, `aside`, `div`, `h1` to `h6`, `main`, `p`, `section`.
 - Any other element stays around its content, without its attributes, so `em` and `b` survive.
-- Text is kept as it is.
+- Text is kept, with its `<`, `>` and `&` escaped, so that `<Fire Ball>` in a story stays on the page.
 
 Each paragraph comes out in a `p`. One with neither text nor an image is dropped.
 
