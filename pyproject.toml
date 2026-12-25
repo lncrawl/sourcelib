@@ -8,7 +8,7 @@ version = "0.4.3"
 description = "Interpreter for declarative light-novel source definitions, as defined by the Source Definition Format."
 readme = "README.md"
 license = { file = "LICENSE" }
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 authors = [{ name = "Sudipta Chandra", email = "dipu.sudipta@gmail.com" }]
 keywords = [
     "lightnovel",
@@ -23,7 +23,6 @@ classifiers = [
     "Intended Audience :: Developers",
     "License :: OSI Approved :: Apache Software License",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
@@ -108,13 +107,13 @@ exclude_also = [
 ]
 
 [tool.pyright]
-pythonVersion = "3.10"
+pythonVersion = "3.11"
 typeCheckingMode = "standard"
 include = ["src", "tests"]
 
 [tool.ruff]
 line-length = 100
-target-version = "py310"
+target-version = "py311"
 extend-exclude = ["*.md"]
 
 [tool.ruff.lint]
