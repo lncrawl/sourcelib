@@ -6,10 +6,11 @@ formatting, and so both readable outputs are written in one place.
 
 from __future__ import annotations
 
+from sourcelib.tools.draft import Draft
 from sourcelib.tools.explain import Digest
 from sourcelib.tools.trial import Trial
 
-__all__ = ["format_digest", "format_trial"]
+__all__ = ["format_digest", "format_draft", "format_trial"]
 
 
 def format_trial(trial: Trial) -> str:
@@ -50,6 +51,22 @@ def format_trial(trial: Trial) -> str:
         if not trial.url
         else "  Read the chapter titles before believing the count, and read one body."
     )
+    return "\n".join(out)
+
+
+def format_draft(draft: Draft) -> str:
+    out = [f"{draft.host}  {draft.url}", ""]
+    for attempt in draft.attempts:
+        if not attempt.chapters:
+            continue
+        read = f", {attempt.readable} of {attempt.sampled} read" if attempt.sampled else ""
+        out.append(f"  {attempt.base:20} {attempt.chapters} chapters{read}")
+    silent = sum(not attempt.chapters for attempt in draft.attempts)
+    if silent:
+        out.append(f"  {silent} other base(s) found no chapters")
+    if not draft.attempts:
+        out.append("  No link on that page looks like a novel's. Give a novel's address instead.")
+    out += ["", f"  Best match: {draft.base}" if draft.base else "  No base reads this site", ""]
     return "\n".join(out)
 
 

@@ -96,18 +96,18 @@ def _count(value: Any) -> int | None:
     return len(value) if isinstance(value, list) else None
 
 
-def _read_spec(trial: Trial, path: Path, root: Path):
+def _read_spec(trial: Trial, path: Path, root: Path, text: str | None):
     """The resolved spec, or None with the reason recorded on *trial*."""
     try:
-        return Repository(root).read(path)
+        return Repository(root).read(path, text)
     except Exception as error:
         trial.error = str(error)
         return None
 
 
-def _noter(trial: Trial, path: Path) -> Any:
+def _noter(trial: Trial, path: Path, text: str | None) -> Any:
     """A `note` bound to one trial, stamping every finding with its file and line."""
-    lines = line_map(path.read_text(encoding="utf-8"))
+    lines = line_map(path.read_text(encoding="utf-8") if text is None else text)
     name = path.name
 
     def note(
@@ -142,6 +142,7 @@ def run_search_trial(
     query: str,
     fetcher: Fetcher,
     root: Path | None = None,
+    text: str | None = None,
 ) -> Trial:
     """Search the host at *path* for *query* and report what came back.
 
@@ -153,13 +154,13 @@ def run_search_trial(
     root = Path(root) if root else path.parent.parent
     trial = Trial(host=path.stem, query=query)
 
-    spec = _read_spec(trial, path, root)
+    spec = _read_spec(trial, path, root, text)
     if spec is None:
         return trial
 
     report = Report()
     interpreter = Interpreter.load(spec, fetcher, root=root, report=report)
-    _note_search(interpreter, spec, query, _noter(trial, path), report)
+    _note_search(interpreter, spec, query, _noter(trial, path, text), report)
     return _settle(trial, report)
 
 
@@ -170,15 +171,19 @@ def run_trial(
     root: Path | None = None,
     sample: int = 3,
     toc_pages: int | None = None,
+    text: str | None = None,
 ) -> Trial:
-    """Read the spec at *path*, crawl *url* with it, and report field by field."""
+    """Read the spec at *path*, crawl *url* with it, and report field by field.
+
+    *text* is the document itself when it is not saved yet.
+    """
     path = Path(path)
     root = Path(root) if root else path.parent.parent
 
     trial = Trial(host=path.stem, url=url)
-    note = _noter(trial, path)
+    note = _noter(trial, path, text)
 
-    spec = _read_spec(trial, path, root)
+    spec = _read_spec(trial, path, root, text)
     if spec is None:
         return trial
 

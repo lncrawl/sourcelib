@@ -2,6 +2,20 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.0] - 2026-12-25
+
+`spec` is still 1, and no source produces anything different.
+
+### Added
+
+- `sourcelib new <novel-url>` writes the spec for a site on a known platform. It tries every base in the checkout and saves the one that reads the novel and its chapters. `sourcelib.tools.draft` does the same from Python.
+- `Repository.problems` lists everything wrong with a document, each with its line. `spec check` prints those lines.
+- `Repository.raw`, `Repository.read`, `run_trial` and `run_search_trial` take a document's text, for one that is not saved yet.
+
+### Changed
+
+- `spec check` refuses a document in `specs/` or `disabled/` whose `base_url` is for another host than its filename.
+
 ## [0.3.0] - 2026-12-24
 
 `spec` is still 1. Every published source validates and replays as before.
@@ -222,6 +236,7 @@ First release. Implements [RFC-0001](docs/0001-source-definition.md) at `spec: 1
 - IDNA2008 is required, not the standard library's codec.
 - Fetching is an extra. A base install validates, resolves and transforms with no HTTP stack.
 
+[0.4.0]: https://github.com/lncrawl/sourcelib/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/lncrawl/sourcelib/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/lncrawl/sourcelib/compare/v0.1.11...v0.2.0
 [0.1.11]: https://github.com/lncrawl/sourcelib/compare/v0.1.10...v0.1.11

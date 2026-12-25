@@ -51,14 +51,16 @@ Template = tuple[str, str, AbstractSet[str]]
 class Problem:
     """One requirement a resolved spec fails, named where an author can act on it."""
 
-    __slots__ = ("field", "message")
+    __slots__ = ("field", "message", "line")
 
-    def __init__(self, field: str, message: str) -> None:
+    def __init__(self, field: str, message: str, line: int | None = None) -> None:
         self.field = field
         self.message = message
+        #: Where in the document, or None when a base is what declares it.
+        self.line = line
 
     def __str__(self) -> str:
-        return f"{self.field}: {self.message}"
+        return f"{self.field}: {self.message}" if self.field else self.message
 
     def __repr__(self) -> str:  # pragma: no cover - debugging aid
         return f"Problem({self.field!r}, {self.message!r})"

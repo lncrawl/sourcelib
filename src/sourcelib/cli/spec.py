@@ -11,7 +11,6 @@ import yaml
 from sourcelib.cli import Session, pass_session
 from sourcelib.spec.inherit import ResolveError
 from sourcelib.spec.schema import is_current, render, write
-from sourcelib.spec.validate import check_resolved
 
 __all__ = ["spec"]
 
@@ -40,18 +39,12 @@ def check(session: Session, paths: tuple[Path, ...], strict: bool) -> None:
 
     failed = 0
     for file in files:
-        try:
-            resolved = repository.read(file)
-        except _READ_ERRORS as error:
-            failed += 1
-            click.echo(f"{file}: {error}", err=True)
-            continue
-
-        problems = check_resolved(resolved)
+        problems = repository.problems(file)
         if problems:
             failed += 1
             for problem in problems:
-                click.echo(f"{file}: {problem}", err=True)
+                where = f"{file}:{problem.line}" if problem.line else str(file)
+                click.echo(f"{where}: {problem}", err=True)
 
     click.echo(f"{len(files) - failed} of {len(files)} documents valid")
     raise click.exceptions.Exit(1 if failed else 0)

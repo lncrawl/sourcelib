@@ -58,11 +58,12 @@ The CLI runs from the checkout, with the extra for anything that reaches a site:
 uv run --extra fetch sourcelib run try <spec> <novel-url>
 uv run --extra fetch sourcelib run search <spec> "<query>"
 uv run --extra fetch sourcelib explain <url>
+uv run --extra fetch sourcelib -C <definitions> new <novel-url>
 ```
 
 Commands are grouped by what they act on. `sourcelib spec …` reads documents and is offline;
-`sourcelib run …` executes one against a host or its recording; `explain` is top-level because
-it takes a URL and no spec. `-C/--root` is a group option and goes before the subcommand;
+`sourcelib run …` executes one against a host or its recording; `explain` and `new` are top-level
+because they take a URL and no spec. `-C/--root` is a group option and goes before the subcommand;
 `--json` stays on the leaf, because scripts pass it last.
 
 ## Layout
@@ -81,7 +82,7 @@ module to `RANKS` there or its test fails.
 | 2    | `repository.py` | A definitions checkout: the folders, the registry, a host's pace   |
 | 3    | `net/`          | `protocol` (the Fetcher seam), `client` (every request and its later pages), `wrappers`, `scraper` |
 | 4    | `engine/`       | `crawl` (per-crawl state), `stages/` one per stage, `interpreter`, `hooks`, `vars`, `report` |
-| 5    | `tools/`        | `trial`, `explain`, `fixtures`, and `render` for both readable forms |
+| 5    | `tools/`        | `trial`, `draft` (a spec from a link), `explain`, `fixtures`, and `render` for the readable forms |
 | 6    | `cli/`          | The click groups                                                    |
 
 Two placements are worth knowing. `Document` is in `core` rather than beside the extractor,

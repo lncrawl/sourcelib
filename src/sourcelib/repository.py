@@ -8,13 +8,16 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import yaml
+from pydantic import ValidationError
 
 from sourcelib.core.urls import normalise_host, origin_of
 from sourcelib.spec import SourceSpec
 from sourcelib.spec.inherit import ResolveError, resolve_document
 from sourcelib.spec.layout import CONCRETE, FIXTURES, FOLDERS, root_of
+from sourcelib.spec.lines import line_map, locate
 from sourcelib.spec.parse import parse_yaml
 from sourcelib.spec.validate import Problem, check_resolved
 
@@ -56,6 +59,13 @@ class Entry:
     def __repr__(self) -> str:  # pragma: no cover
         state = "served" if self.served else f"disabled: {self.disabled_reason}"
         return f"Entry({self.host!r}, {state})"
+
+
+def _as_problem(detail: Any, lines: dict[str, int]) -> Problem:
+    # A location can name the alternative of a union that was tried, which no author wrote.
+    where = ".".join(str(part) for part in detail["loc"] if "[" not in str(part))
+    message = str(detail["msg"]).removeprefix("Value error, ")
+    return Problem(where, message, locate(lines, where))
 
 
 class Repository:
@@ -100,13 +110,46 @@ class Repository:
     def spec_path(self, host: str) -> Path:
         return self.folder("specs") / f"{normalise_host(host)}.yaml"
 
-    def raw(self, path: Path) -> dict:
-        """One document, merged with its ancestors but not yet validated."""
-        document = parse_yaml(Path(path).read_text(encoding="utf-8"))
-        return resolve_document(document, root=self.root, origin=Path(path))
+    def raw(self, path: Path, text: str | None = None) -> dict:
+        """One document, merged with its ancestors but not yet validated.
 
-    def read(self, path: Path) -> SourceSpec:
-        return SourceSpec.model_validate(self.raw(path))
+        *text* stands in for the file's contents, for a document that is not saved yet. *path* is
+        then where it would go.
+        """
+        if text is None:
+            text = Path(path).read_text(encoding="utf-8")
+        return resolve_document(parse_yaml(text), root=self.root, origin=Path(path))
+
+    def read(self, path: Path, text: str | None = None) -> SourceSpec:
+        return SourceSpec.model_validate(self.raw(path, text))
+
+    def problems(self, path: Path, text: str | None = None) -> list[Problem]:
+        """Everything wrong with one document, each with its line where the document has one.
+
+        Empty means it can be served. For an editor, so nothing here raises for a bad document.
+        """
+        if text is None:
+            text = Path(path).read_text(encoding="utf-8")
+        lines = line_map(text)
+        try:
+            spec = self.read(path, text)
+        except yaml.MarkedYAMLError as error:
+            mark = error.problem_mark or error.context_mark
+            return [Problem("", error.problem or str(error), mark.line + 1 if mark else None)]
+        except ValidationError as error:
+            return [_as_problem(detail, lines) for detail in error.errors()]
+        except ResolveError as error:
+            return [Problem("extends", str(error), lines.get("extends"))]
+        except (yaml.YAMLError, ValueError) as error:
+            return [Problem("", str(error))]
+
+        found = check_resolved(spec)
+        host = normalise_host(str(spec.base_url or ""))
+        if Path(path).parent.name in CONCRETE and host and host != Path(path).stem:
+            found.append(Problem("base_url", f"is for {host}, and this is {Path(path).stem}"))
+        for problem in found:
+            problem.line = locate(lines, problem.field)
+        return found
 
     def pace(self, path: Path) -> Pace:
         """How to reach the host at *path*.

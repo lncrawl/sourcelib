@@ -34,23 +34,29 @@ sourcelib run replay                          # replay recorded pages
 Against a live site, which is what the `fetch` extra is for:
 
 ```bash
+sourcelib new <novel-url>                                # find the base that reads a site, save the spec
 sourcelib explain <url>                                  # a structural digest, for writing a spec
 sourcelib run try specs/example.com.yaml <novel-url>     # run one spec, field by field
 sourcelib run search specs/example.com.yaml "<query>"    # the only thing that tests a search stage
 sourcelib run record specs/example.com.yaml <novel-url>  # save the pages as a fixture
 ```
 
+`new` tries every base in the checkout and keeps the one that reads the novel and most of the
+chapters it looks at, so a site on a known platform needs no selectors. It saves nothing when no
+base fits, and never replaces a file. `--dry-run` prints the spec instead of saving it.
+
 `run try` reports each field and exits non-zero on a failure, so an agent loop needs no output
 parsing. `--json` emits the same thing structurally.
 
 ```python
 from sourcelib import Repository
-from sourcelib.spec.validate import check_resolved
 
 repository = Repository(".")
-for problem in check_resolved(repository.read("specs/example.com.yaml")):
-    print(problem)
+for problem in repository.problems("specs/example.com.yaml"):
+    print(problem.line, problem)
 ```
+
+`problems`, `raw` and `read` also take the document's text, for one that is not saved yet.
 
 `Repository` is the object every command takes: it owns the folder layout, the registry of
 which spec serves which host, and the pace a host declares once `extends` is resolved.

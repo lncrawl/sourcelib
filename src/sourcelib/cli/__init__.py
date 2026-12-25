@@ -52,12 +52,14 @@ def sourcelib(ctx: click.Context, root: Path | None) -> None:
 
 
 from sourcelib.cli.explain import explain  # noqa: E402
+from sourcelib.cli.new import new  # noqa: E402
 from sourcelib.cli.run import run  # noqa: E402
 from sourcelib.cli.spec import spec  # noqa: E402
 
 sourcelib.add_command(spec)
 sourcelib.add_command(run)
 sourcelib.add_command(explain)
+sourcelib.add_command(new)
 
 
 def main() -> None:
