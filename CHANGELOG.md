@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.5] - 2026-12-25
+
+### Changed
+
+- **Fetching needs `lncrawl-scraper` 1.10.0 or newer.** Where a site needs a click, its browser window opens after 45 seconds at most, and the terminal says so. What a definition produces does not change, so recordings stay valid.
+
 ## [0.5.4] - 2026-12-25
 
 ### Fixed
@@ -288,6 +294,7 @@ First release. Implements [RFC-0001](docs/0001-source-definition.md) at `spec: 1
 - IDNA2008 is required, not the standard library's codec.
 - Fetching is an extra. A base install validates, resolves and transforms with no HTTP stack.
 
+[0.5.5]: https://github.com/lncrawl/sourcelib/compare/v0.5.4...v0.5.5
 [0.5.4]: https://github.com/lncrawl/sourcelib/compare/v0.5.3...v0.5.4
 [0.5.3]: https://github.com/lncrawl/sourcelib/compare/v0.5.2...v0.5.3
 [0.5.2]: https://github.com/lncrawl/sourcelib/compare/v0.5.1...v0.5.2
