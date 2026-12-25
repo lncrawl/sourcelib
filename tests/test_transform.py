@@ -272,6 +272,36 @@ class TestParagraphs:
             "<p>&lt;Fire Ball&gt; &amp; <b>&lt;Status&gt;</b></p><p>&lt;!x</p>"
         )
 
+    def test_a_table_of_data_keeps_its_rows_and_cells(self):
+        node = soup(
+            '<div>a<table class="x"><caption>Status</caption><tbody>'
+            '<tr><th style="y"><p>STR</p></th><td colspan="2"><p>5</p></td></tr>'
+            "<tr><td> </td><td></td></tr>"
+            "<tr><td>one<br>two</td><td></td></tr></tbody></table>b</div>"
+        )
+        assert apply_step(node, "paragraphs") == (
+            '<p>a</p><p>Status</p><table><tr><th>STR</th><td colspan="2">5</td></tr>'
+            "<tr><td><p>one</p><p>two</p></td><td></td></tr></table><p>b</p>"
+        )
+
+    def test_a_table_of_one_cell_is_paragraphs(self):
+        node = soup("<div><table><tr><td><p>one</p><p>two</p></td></tr></table></div>")
+        assert apply_step(node, "paragraphs") == "<p>one</p><p>two</p>"
+
+    def test_a_table_inside_a_layout_table_is_kept(self):
+        inner = "<table><tr><td>x</td><td>y</td></tr></table>"
+        node = soup(f"<div><table><tr><td><p>a</p>{inner}</td></tr></table></div>")
+        assert apply_step(node, "paragraphs") == f"<p>a</p>{inner}"
+
+    def test_text_outside_the_cells_of_a_table_is_not_lost(self):
+        node = soup("<div><table><tr>loose<td>a</td><td>b</td></tr></table></div>")
+        assert apply_step(node, "paragraphs") == "<p>loose</p><p>a</p><p>b</p>"
+
+    def test_a_table_can_still_be_named_as_a_block(self):
+        node = soup("<div><table><tr><td>a</td><td>b</td></tr></table></div>")
+        step = {"paragraphs": {"block_tags": ["table", "tr", "td"]}}
+        assert apply_step(node, step) == "<p>a</p><p>b</p>"
+
     def test_br_ends_a_paragraph(self):
         assert apply_step(soup("<div>a<br/>b</div>"), "paragraphs") == "<p>a</p><p>b</p>"
 

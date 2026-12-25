@@ -785,10 +785,15 @@ Regular expressions are Python's [PYRE], and match anywhere unless anchored.
 - An element in `preserve` is kept whole, attributes included. The default is `img`, `pre`, `canvas`.
 - An element in `block_tags`, and any `br` or `hr`, ends one paragraph and starts the next. The default is
   `article`, `aside`, `div`, `h1` to `h6`, `main`, `p`, `section`.
+- A `table` in which two or more cells hold something is kept as a table, between the paragraphs. Its rows
+  and cells stay, with no attribute but `colspan` and `rowspan`, and a cell is walked like the content
+  itself. A cell that comes to one paragraph holds it without the `p`. Any other `table`, and one with text
+  outside its cells, is walked as if its rows and cells were in `block_tags`. A `table` named in
+  `block_tags` or `preserve` follows that rule instead.
 - Any other element stays around its content, without its attributes, so `em` and `b` survive.
 - Text is kept, with its `<`, `>` and `&` escaped, so that `<Fire Ball>` in a story stays on the page.
 
-Each paragraph comes out in a `p`. One with neither text nor an image is dropped.
+Each paragraph comes out in a `p`. A paragraph, a row or a table with neither text nor an image is dropped.
 
 ### 8.5 Filters and cleanups
 

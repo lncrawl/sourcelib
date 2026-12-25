@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.4] - 2026-12-25
+
+### Fixed
+
+- **A table keeps its rows and cells.** `paragraphs` ended a paragraph inside a cell, which broke the table around it into loose pieces, so the status screens of many stories lost their layout. A table with two or more filled cells now stays one, and a table with a single cell becomes ordinary paragraphs. **Recordings with a table in a chapter need to be made again.**
+
 ## [0.5.3] - 2026-12-25
 
 ### Fixed
@@ -282,6 +288,7 @@ First release. Implements [RFC-0001](docs/0001-source-definition.md) at `spec: 1
 - IDNA2008 is required, not the standard library's codec.
 - Fetching is an extra. A base install validates, resolves and transforms with no HTTP stack.
 
+[0.5.4]: https://github.com/lncrawl/sourcelib/compare/v0.5.3...v0.5.4
 [0.5.3]: https://github.com/lncrawl/sourcelib/compare/v0.5.2...v0.5.3
 [0.5.2]: https://github.com/lncrawl/sourcelib/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/lncrawl/sourcelib/compare/v0.5.0...v0.5.1

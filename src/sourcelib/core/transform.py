@@ -81,6 +81,9 @@ _NOT_MARKUP = re.compile(
 #: Elements `paragraphs` emits whole, with attributes, without descending into them.
 DEFAULT_PRESERVE: tuple[str, ...] = ("img", "pre", "canvas")
 
+#: What a table is made of. Each ends a paragraph where the table only lays the page out.
+_TABLE_PARTS = frozenset({"caption", "thead", "tbody", "tfoot", "tr", "td", "th"})
+
 #: Deferred image attributes, in the order `unlazy_images` tries them. Reversing this picks
 #: the placeholder the site is deferring away from.
 LAZY_ATTRS: tuple[str, ...] = ("data-lazy-src", "data-src", "src")
@@ -353,9 +356,13 @@ def _drop_leading(node: Any, matches: Any = None, within: Any = 1) -> Tag:
 
 def _paragraphs(node: Any, block_tags: Any = None, preserve: Any = None) -> str:
     tag = _as_tag(node)
-    blocks = set(_names(block_tags) if block_tags else DEFAULT_BLOCK_TAGS)
-    kept = set(_names(preserve) if preserve else DEFAULT_PRESERVE)
+    blocks = frozenset(_names(block_tags) if block_tags else DEFAULT_BLOCK_TAGS)
+    kept = frozenset(_names(preserve) if preserve else DEFAULT_PRESERVE)
+    return "".join(_rebuild(_content_root(tag), blocks, kept))
 
+
+def _rebuild(root: Tag, blocks: frozenset[str], kept: frozenset[str]) -> list[str]:
+    """The content under `root` as a list of paragraphs and tables."""
     paragraphs: list[str] = []
     current: list[str] = []
 
@@ -389,6 +396,10 @@ def _paragraphs(node: Any, block_tags: Any = None, preserve: Any = None) -> str:
                     walk(child)
                     flush()
                 continue
+            if child.name == "table":
+                flush()
+                paragraphs.extend(_table(child, blocks, kept))
+                continue
             before = len(current)
             walk(child)
             inner = "".join(current[before:])
@@ -396,9 +407,48 @@ def _paragraphs(node: Any, block_tags: Any = None, preserve: Any = None) -> str:
             if inner.strip():
                 current.append(f"<{child.name}>{inner}</{child.name}>")
 
-    walk(_content_root(tag))
+    walk(root)
     flush()
-    return "".join(paragraphs)
+    return paragraphs
+
+
+def _table(table: Tag, blocks: frozenset[str], kept: frozenset[str]) -> list[str]:
+    """A table whose cells hold data, or the paragraphs of one that only lays the page out."""
+    rows = [
+        row.find_all(["td", "th"], recursive=False)
+        for row in table.find_all("tr")
+        if row.find_parent("table") is table
+    ]
+    captions = table.find_all("caption", recursive=False)
+    filled = [cell for row in rows for cell in row if _carries_content(str(cell))]
+    # Markup with text outside its cells cannot be written back as rows without losing some.
+    held = sum(len(_squeezed(part)) for part in [*captions, *filled])
+    if len(filled) < 2 or held != len(_squeezed(table)):
+        return _rebuild(table, blocks | _TABLE_PARTS, kept)
+    lines = [
+        f"<tr>{''.join(_cell(cell, blocks, kept) for cell in row)}</tr>"
+        for row in rows
+        if any(_carries_content(str(cell)) for cell in row)
+    ]
+    before = [part for caption in captions for part in _rebuild(caption, blocks, kept)]
+    return [*before, f"<table>{''.join(lines)}</table>"]
+
+
+def _squeezed(tag: Tag) -> str:
+    return "".join(tag.get_text().split())
+
+
+def _cell(cell: Tag, blocks: frozenset[str], kept: frozenset[str]) -> str:
+    parts = _rebuild(cell, blocks, kept)
+    spans = "".join(
+        f' {name}="{html.escape(str(cell[name]))}"'
+        for name in ("colspan", "rowspan")
+        if cell.get(name)
+    )
+    inner = "".join(parts)
+    if len(parts) == 1 and inner.startswith("<p>"):
+        inner = inner[len("<p>") : -len("</p>")]
+    return f"<{cell.name}{spans}>{inner}</{cell.name}>"
 
 
 def _inner_html(node: Any) -> str:
