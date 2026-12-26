@@ -38,9 +38,9 @@ side turns a single newline into a line break.
 ## A release that changes output has a downstream cost
 
 The definitions repository ([lncrawl/sources](https://github.com/lncrawl/sources)) records fixtures of
-real pages and replays them in CI, and it pins **this** version by `x-generator` inside its committed
-schema. So any change to extraction, transformation or parsing **invalidates every recording made
-before it**, and there is no way to have one fixture that satisfies both versions.
+real pages and replays them in CI, with the version of this package in its `uv.lock`. So any change to
+extraction, transformation or parsing **invalidates every recording made before it**, and there is no
+way to have one fixture that satisfies both versions.
 
 Say so in the changelog entry. Then the sequence there is:
 
@@ -48,12 +48,8 @@ Say so in the changelog entry. Then the sequence there is:
 2. In the definitions repo: `uv lock --upgrade-package lncrawl-sourcelib`, then `uv sync`. Its lockfile
    pins the old version, so a plain `uv sync` will keep reinstalling it and the mismatch looks like a
    broken fixture.
-3. `sourcelib spec schema -o schema/source.v1.json` to move the pin.
+3. `uv run sourcelib spec schema -o schema/source.v1.json`. It changes the file only when the format did.
 4. Re-record the affected fixtures and run `poe all`.
-
-`poe pin` there reports a local mismatch, but note what it cannot catch: if the schema pin and the
-installed version are both stale, they agree and the check passes while the fixtures disagree with
-both. The lockfile is the thing to suspect.
 
 ## PyPI takes a moment
 

@@ -9,7 +9,8 @@ import json
 import pytest
 
 from sourcelib.core.transform import REGISTRY
-from sourcelib.spec.schema import TEMPLATES_KEY, build, render
+from sourcelib.core.version import __version__
+from sourcelib.spec.schema import TEMPLATES_KEY, build, is_current, render, write
 
 
 class TestKeys:
@@ -58,20 +59,35 @@ class TestStability:
         assert schema["$schema"] == "https://json-schema.org/draft/2020-12/schema"
         assert schema["title"] == "Source definition"
 
-
-class TestGenerator:
-    """The specs repository regenerates with this, so it must be installable as written."""
-
-    def test_it_records_a_pip_requirement(self):
-        assert build()["x-generator"].startswith("lncrawl-sourcelib==")
-
-    def test_the_version_is_not_the_source_tree_placeholder(self):
-        # 0.0.0 means the package metadata was unreadable, which would pin nothing.
-        assert not build()["x-generator"].endswith("==0.0.0")
-
-    def test_it_is_an_unknown_keyword_a_validator_ignores(self):
+    def test_it_is_a_valid_schema(self):
         jsonschema = pytest.importorskip("jsonschema")
         jsonschema.Draft202012Validator.check_schema(build())
+
+    def test_it_does_not_name_the_version_that_made_it(self):
+        # Otherwise every release changes the copy in the definitions repository.
+        assert __version__ not in render()
+
+
+class TestIsCurrent:
+    def test_formatting_does_not_matter(self, tmp_path):
+        target = tmp_path / "source.v1.json"
+        target.write_text(json.dumps(build(), indent=4), encoding="utf-8")
+        assert is_current(target)
+        assert not write(target)
+
+    def test_a_different_content_does(self, tmp_path):
+        target = tmp_path / "source.v1.json"
+        target.write_text(json.dumps({**build(), "title": "Other"}), encoding="utf-8")
+        assert not is_current(target)
+        assert write(target)
+        assert is_current(target)
+
+    @pytest.mark.parametrize("content", ["", "{", "not json"])
+    def test_a_damaged_file_is_replaced(self, tmp_path, content):
+        target = tmp_path / "source.v1.json"
+        target.write_text(content, encoding="utf-8")
+        assert not is_current(target)
+        assert write(target)
 
 
 class TestDeletionIsRepresentable:

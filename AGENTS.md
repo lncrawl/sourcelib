@@ -136,11 +136,11 @@ Each of these has already been got wrong once, and none of them failed loudly.
 ## Anything that changes what a spec produces
 
 The definitions repository records fixtures of real pages and replays them in CI. A change to
-extraction, transformation or parsing therefore **invalidates every recording made before it**, and
-that repository pins the interpreter version by `x-generator` inside its committed schema.
+extraction, transformation or parsing therefore **invalidates every recording made before it**. That
+repository stays on the interpreter in its `uv.lock` until someone upgrades it.
 
-So say it in the changelog entry, plainly, and expect the sequence to be: release here, then bump
-the pin and re-record there. There is no way to have one fixture that satisfies both versions.
+So say it in the changelog entry, plainly, and expect the sequence to be: release here, then upgrade
+the lockfile and re-record there. There is no way to have one fixture that satisfies both versions.
 
 ## Conventions
 

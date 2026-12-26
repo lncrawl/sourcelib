@@ -63,21 +63,6 @@ jobs:
       - name: Check metadata renders on PyPI
         run: uvx twine check dist/*
 
-      # The published schema records which version generated it, so a release whose
-      # schema does not match its own model would hand the definitions repository a pin
-      # it cannot reproduce.
-      - name: Verify the generated schema is reproducible
-        run: |
-          uv run sourcelib spec schema > /tmp/schema.json
-          uv run python - <<'PY'
-          import json
-          schema = json.load(open("/tmp/schema.json"))
-          generator = schema.get("x-generator", "")
-          print(f"x-generator: {generator}")
-          assert generator.startswith("lncrawl-sourcelib=="), "schema records no generator"
-          assert not generator.endswith("==0.0.0"), "generator version is the source-tree placeholder"
-          PY
-
       - name: Extract changelog notes
         run: |
           tag="${{ steps.tag.outputs.name }}"

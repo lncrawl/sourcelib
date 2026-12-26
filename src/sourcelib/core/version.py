@@ -1,8 +1,4 @@
-"""The installed version.
-
-Not in ``sourcelib/__init__.py``: the schema generator stamps it into ``x-generator`` and would
-otherwise import the package that imports it.
-"""
+"""The installed version."""
 
 from __future__ import annotations
 

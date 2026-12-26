@@ -1,13 +1,9 @@
 """JSON Schema generation.
 
 The schema is generated from the model rather than maintained beside it, so the two cannot
-disagree. Format section 3.8 requires CI to regenerate it and fail on a difference.
+disagree. Repository contract section 3 requires CI to compare the committed copy with it.
 
-That check runs in the repository holding the *specs*, not here, so the generated file
-records which version of this package produced it. Without that, the definitions repository
-would have to regenerate with whatever version happened to be latest, and a source pull
-request could fail on a schema difference nobody in it caused. ``x-generator`` is an unknown
-keyword to a validator and is ignored by one.
+It does not record the version that generated it, so it changes only when the format does.
 """
 
 from __future__ import annotations
@@ -18,15 +14,12 @@ from typing import Any
 
 from sourcelib.core.template import FILTERS, STAGES, allowed_roots
 from sourcelib.core.transform import REGISTRY, StepSpec, needs_argument
-from sourcelib.core.version import __version__
 from sourcelib.spec.model import SourceSpec, hook_points
 
 __all__ = [
-    "GENERATOR_KEY",
     "SCHEMA_ID",
     "TEMPLATES_KEY",
     "build",
-    "generator",
     "is_current",
     "render",
     "write",
@@ -34,17 +27,9 @@ __all__ = [
 
 SCHEMA_ID = "https://raw.githubusercontent.com/lncrawl/sources/main/schema/source.v1.json"
 
-#: The keyword carrying the pip requirement that reproduces this file.
-GENERATOR_KEY = "x-generator"
-
 #: The keyword naming the placeholders each stage can use in a template, those that `paginate` and
 #: the fields of a row add, and the filters.
 TEMPLATES_KEY = "x-templates"
-
-
-def generator() -> str:
-    """A pip requirement that installs the version which generated this schema."""
-    return f"lncrawl-sourcelib=={__version__}"
 
 
 def _allow_deletion(schema: dict[str, Any]) -> None:
@@ -179,7 +164,6 @@ def build() -> dict[str, Any]:
     )
     _allow_deletion(schema)
     _add_vocabulary(schema)
-    schema[GENERATOR_KEY] = generator()
     return schema
 
 
@@ -189,12 +173,15 @@ def render() -> str:
 
 
 def is_current(path: Path) -> bool:
-    """Whether the file at *path* is exactly what the model generates now.
+    """Whether the file at *path* says what the model generates now, however it is formatted.
 
     The comparison the `--check` flag needs, next to the writer rather than in the command, so
     "up to date" cannot come to mean two different things.
     """
-    return path.exists() and path.read_text(encoding="utf-8") == render()
+    try:
+        return json.loads(path.read_text(encoding="utf-8")) == json.loads(render())
+    except (FileNotFoundError, ValueError):
+        return False
 
 
 def write(path: Path) -> bool:

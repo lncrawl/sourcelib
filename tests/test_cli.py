@@ -139,7 +139,7 @@ class TestSpecSchema:
     def test_it_writes_a_file(self, run, tmp_path):
         target = tmp_path / "source.v1.json"
         assert run("spec", "schema", "-o", target).exit_code == 0
-        assert json.loads(target.read_text())["x-generator"].startswith("lncrawl-sourcelib==")
+        assert json.loads(target.read_text(encoding="utf-8"))["title"] == "Source definition"
 
     def test_check_fails_when_the_file_is_missing_or_stale(self, run, tmp_path):
         target = tmp_path / "source.v1.json"

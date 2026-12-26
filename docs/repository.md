@@ -42,8 +42,9 @@ CI MUST enforce these:
 5. Every `extends` names a file in `specs/` or `base/`.
 6. Every hook path names a file in `hooks/`.
 7. Every file in `hooks/sites/` and `hooks/shared/` is used by a spec, or imported by a hook that is.
-8. The committed JSON Schema is what the interpreter it names generates.
+8. The committed JSON Schema has the content that the interpreter generates. Its formatting does not matter.
 9. Every spec passes [the format's load-time checks](format.md#37-load-time-checks).
+10. Every spec in `specs/` also passes them in the interpreter of the oldest client that is still supported.
 
 1 to 7 SHOULD be checked without an interpreter, so that they still run when one cannot be installed.
 

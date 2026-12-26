@@ -113,9 +113,12 @@ the session rather than to the request wraps the fetcher instead, as `SessionFet
 
 ## After the change
 
-The JSON Schema is generated from the model and stamped with `x-generator`, and the definitions
-repository pins that version. So **anything that changes what a spec produces invalidates every
-recorded fixture there.** Say it plainly in the changelog entry; the sequence is release here, then
-bump the pin and re-record there.
+The definitions repository stays on the interpreter in its `uv.lock`, and **anything that changes what a
+spec produces invalidates every recorded fixture there.** Say it plainly in the changelog entry; the
+sequence is release here, then upgrade the lockfile, regenerate the JSON Schema and re-record there.
+
+**A new key or step cannot be used there at once.** An installed app has the interpreter it was built
+with, and refuses a spec that names something newer. `poe compat` in that repository loads every served
+spec with the interpreter of the oldest supported app, and fails on a name that one does not know.
 
 Run `uv run poe lint` and `uv run poe test`. `poe schema` shows the diff a consumer will get.
