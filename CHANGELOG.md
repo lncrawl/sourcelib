@@ -327,6 +327,7 @@ First release. Implements [RFC-0001](docs/0001-source-definition.md) at `spec: 1
 - IDNA2008 is required, not the standard library's codec.
 - Fetching is an extra. A base install validates, resolves and transforms with no HTTP stack.
 
+[0.5.9]: https://github.com/lncrawl/sourcelib/compare/v0.5.8...v0.5.9
 [0.5.8]: https://github.com/lncrawl/sourcelib/compare/v0.5.7...v0.5.8
 [0.5.7]: https://github.com/lncrawl/sourcelib/compare/v0.5.6...v0.5.7
 [0.5.6]: https://github.com/lncrawl/sourcelib/compare/v0.5.5...v0.5.6
