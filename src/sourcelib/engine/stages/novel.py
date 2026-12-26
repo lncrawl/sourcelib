@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Any
 
 from sourcelib.core.document import Document
@@ -17,23 +18,37 @@ from sourcelib.spec.model import Extractor
 
 __all__ = ["read_novel"]
 
+
+def _json_ld(path: str) -> dict[str, Any]:
+    # No pipe, because a text step would turn an object into its Python spelling.
+    return {"css": 'script[type="application/ld+json"]', "json": path, "pipe": []}
+
+
 #: OpenGraph, then JSON-LD, then the document title (section 7.4).
 _META: dict[str, list[dict[str, Any]]] = {
     "title": [
         {"css": 'meta[property="og:title"]', "attr": "content"},
-        {"css": 'script[type="application/ld+json"]', "json": "name"},
+        _json_ld("name"),
         {"css": "title"},
     ],
     "cover": [
         {"css": 'meta[property="og:image"]', "attr": "content"},
-        {"css": 'script[type="application/ld+json"]', "json": "image"},
+        _json_ld("image"),
     ],
     "synopsis": [
         {"css": 'meta[property="og:description"]', "attr": "content"},
         {"css": 'meta[name="description"]', "attr": "content"},
-        {"css": 'script[type="application/ld+json"]', "json": "description"},
+        _json_ld("description"),
     ],
-    "authors": [{"css": 'script[type="application/ld+json"]', "json": "author.name"}],
+    "authors": [_json_ld("author")],
+}
+
+#: The keys that hold the text where JSON-LD gives an object, the preferred one first.
+_JSON_LD_KEYS: dict[str, tuple[str, ...]] = {
+    "title": (),
+    "cover": ("url", "contentUrl"),
+    "synopsis": ("text",),
+    "authors": ("name",),
 }
 
 META_FALLBACKS = {
@@ -95,12 +110,37 @@ def _field(crawl: Crawl, stage: Any, name: str, document: Document) -> Any:
 
 def _read_field(crawl: Crawl, stage: Any, name: str, document: Document) -> Any:
     declared = getattr(stage, name, None)
-    candidates = [declared] if declared is not None else []
-    for extractor in [*candidates, *META_FALLBACKS.get(name, [])]:
-        value = crawl.extract(extractor, document, "novel", name)
+    if declared is not None:
+        value = crawl.extract(declared, document, "novel", name)
+        if not is_blank(value):
+            return value
+    for extractor in META_FALLBACKS.get(name, []):
+        if extractor.json_ is None:
+            value = crawl.extract(extractor, document, "novel", name)
+        else:
+            value = _read_json_ld(extractor, name, document)
         if not is_blank(value):
             return value
     return None
+
+
+def _read_json_ld(extractor: Extractor, name: str, document: Document) -> Any:
+    found = _texts(extract(extractor, document), _JSON_LD_KEYS[name])
+    if not found:
+        return None
+    # An extractor without a source reads the value itself, which gives it the field's default pipe.
+    return extract(Extractor(), document, found if name == "authors" else found[0], name)
+
+
+def _texts(value: Any, keys: Sequence[str]) -> list[str]:
+    """Every text in a JSON-LD value: a string, an object with one under *keys*, or a list of either."""
+    if isinstance(value, str):
+        return [value] if value.strip() else []
+    if isinstance(value, list):
+        return [found for entry in value for found in _texts(entry, keys)]
+    if isinstance(value, dict):
+        return next((found for key in keys if (found := _texts(value.get(key), keys))), [])
+    return []
 
 
 def _language(crawl: Crawl, stage: Any, document: Document) -> str | None:

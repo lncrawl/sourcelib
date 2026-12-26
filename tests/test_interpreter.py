@@ -4,6 +4,8 @@ The assertions are what a reviewer actually checks per CONTRIBUTING — the chap
 order, one body — plus the failure rules from section 10.2.
 """
 
+import json
+
 import pytest
 
 from sourcelib.engine.interpreter import CrawlError, Interpreter, Report
@@ -150,6 +152,71 @@ class TestMetadataFallback:
         novel = Interpreter(bare, site).read_novel("https://e.test/novel/x")
         assert novel.cover_url == "https://e.test/og-cover.jpg"
         assert "OpenGraph" in novel.synopsis
+
+
+class TestJsonLdFallback:
+    """Section 7.4: a value is text, an object that holds it, or a list of either."""
+
+    def read(self, **data):
+        page = (
+            f'<script type="application/ld+json">{json.dumps(data)}</script><title>Tab Title</title>'
+            '<ul><li class="ch"><a href="/c/1">Ch 1</a></li></ul>'
+        )
+        site = MappingFetcher({"https://e.test/label/x": page})
+        return Interpreter(spec(novel=None), site).read_novel("https://e.test/label/x")
+
+    @pytest.mark.parametrize(
+        "image",
+        [
+            "/a.jpg",
+            {"@type": "ImageObject", "url": "/a.jpg", "contentUrl": "/b.jpg"},
+            {"@type": "ImageObject", "contentUrl": "https://e.test/a.jpg"},
+            ["/a.jpg", "/b.jpg"],
+            [{"@type": "ImageObject", "url": "/a.jpg"}, "/b.jpg"],
+            [None, "", {"@id": "#logo"}, {"url": " "}, " /a.jpg "],
+        ],
+    )
+    def test_a_cover_is_the_first_usable_address(self, image):
+        assert self.read(image=image).cover_url == "https://e.test/a.jpg"
+
+    @pytest.mark.parametrize(
+        "image", [None, "", 7, True, {}, {"@id": "#logo"}, {"url": 7}, [], [7, {"@id": "#logo"}]]
+    )
+    def test_anything_else_is_no_cover(self, image):
+        assert self.read(image=image).cover_url == ""
+
+    @pytest.mark.parametrize(
+        ("author", "names"),
+        [
+            ("Ada", ["Ada"]),
+            ({"@type": "Person", "name": "Ada"}, ["Ada"]),
+            ({"name": ["Ada", "Grace"]}, ["Ada", "Grace"]),
+            ([{"name": "Ada"}, " Grace ", {"@id": "#x"}], ["Ada", "Grace"]),
+            ({"name": {"@value": "Ada"}}, []),
+            (7, []),
+        ],
+    )
+    def test_authors_are_every_name(self, author, names):
+        assert self.read(author=author).authors == names
+
+    @pytest.mark.parametrize(
+        ("name", "title"),
+        [("A Tale", "A Tale"), (["A Tale", "Un conte"], "A Tale"), ({"@value": "X"}, "Tab Title")],
+    )
+    def test_a_title_that_is_not_text_falls_through_to_the_next(self, name, title):
+        assert self.read(name=name).title == title
+
+    @pytest.mark.parametrize(
+        ("description", "synopsis"),
+        [
+            ("A blade.", "<p>A blade.</p>"),
+            ({"@type": "TextObject", "text": "A blade."}, "<p>A blade.</p>"),
+            (["A blade.", "Une lame."], "<p>A blade.</p>"),
+            ({"@value": "A blade."}, ""),
+        ],
+    )
+    def test_a_description_that_is_an_object_does_not_end_the_crawl(self, description, synopsis):
+        assert self.read(description=description).synopsis == synopsis
 
 
 class TestLanguage:

@@ -2,6 +2,15 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- A cover read from JSON-LD is a working address where the page gives an `ImageObject` or a list, and is left out where it gives neither that nor text.
+- Authors read from JSON-LD are kept where the page gives a list of them or a plain name.
+- A JSON-LD `description` that is an object no longer ends the crawl, and a `name` that is one no longer becomes the title.
+- **Make the recording again for a site that got no authors before and gets them now.** Other recordings stay valid.
+
 ## [0.5.6] - 2026-12-25
 
 ### Fixed

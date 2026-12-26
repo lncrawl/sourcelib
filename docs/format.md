@@ -2,7 +2,7 @@
 
 | Version | `spec: 1`                                                                                 |
 | ------- | ----------------------------------------------------------------------------------------- |
-| Revised | 2026-12-25                                                                                |
+| Revised | 2026-12-26                                                                                |
 | Schema  | [source.v1.json](https://github.com/lncrawl/sources/blob/main/schema/source.v1.json)      |
 | Related | [Repository contract](repository.md) (normative), [Design notes](design.md) (informative) |
 
@@ -636,7 +636,7 @@ smallest first, and a row without a number comes after every row with one. Rows 
 | `request`  |                                    | A GET of the novel's URL                                             |
 | `title`    | The title. Required                | `og:title`, then JSON-LD `name`, then the document's title           |
 | `cover`    | The cover's URL                    | `og:image`, then JSON-LD `image`                                     |
-| `authors`  | The authors' names                 | JSON-LD `author.name`                                                |
+| `authors`  | The authors' names                 | JSON-LD `author`                                                     |
 | `tags`     | Genres and tags                    | None                                                                 |
 | `synopsis` | The description                    | `og:description`, then the `description` meta tag, then JSON-LD `description` |
 | `language` | The novel's language               | See below                                                            |
@@ -646,6 +646,11 @@ smallest first, and a row without a number comes after every row with one. Rows 
 
 The last column also applies where a declared field comes out empty. A spec declares a field only where
 the page does not describe itself well.
+
+**JSON-LD** gives a value as text, as an object that holds the text, or as a list of either. The text of
+an object is its `url` or else its `contentUrl` for `image`, its `name` for `author`, and its `text` for
+`description`. `authors` takes every entry of a list, and the other fields take the first one that has
+text. Any other value MUST be treated as empty.
 
 **Language** is the first of these that is present: `<html lang>`, then `og:locale`, then
 `novel.language`, then the spec's `language`. Only the primary subtag is kept, so `en-US` is `en`. With
