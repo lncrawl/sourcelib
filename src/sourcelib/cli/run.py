@@ -58,6 +58,14 @@ def _report(trial: Any, as_json: bool) -> None:
     help="Walk at most N pages of the chapter list. For iterating on a spec, since a `while` or "
     "`next` walk is sequential. The reported chapter count is then short, and says so.",
 )
+@click.option(
+    "--pages",
+    type=click.Path(dir_okay=False, path_type=Path),
+    default=None,
+    metavar="FILE",
+    help="Keep every page fetched in FILE, and answer from it on the next run. For changing a "
+    "spec without asking the site again. Delete the file to fetch afresh.",
+)
 @pass_session
 def try_(
     session: Session,
@@ -66,15 +74,24 @@ def try_(
     as_json: bool,
     sample: int,
     toc_pages: int | None,
+    pages: Path | None,
 ) -> None:
     """Run a spec against a live novel URL and report field by field."""
+    from sourcelib.tools.fixtures import KeptFetcher
     from sourcelib.tools.trial import run_trial
 
     repository = session.repository(path)
-    with _fetcher(repository, path) as fetcher:
-        trial = run_trial(
-            path, url, fetcher, root=repository.root, sample=sample, toc_pages=toc_pages
-        )
+    with _fetcher(repository, path) as live:
+        kept = KeptFetcher(live, pages) if pages else None
+        try:
+            trial = run_trial(
+                path, url, kept or live, root=repository.root, sample=sample, toc_pages=toc_pages
+            )
+        finally:
+            if kept:
+                kept.save()
+    if kept and not as_json:
+        click.echo(f"{kept.fetched} page(s) fetched, {len(kept.pages)} kept in {pages}", err=True)
     _report(trial, as_json)
 
 
@@ -122,20 +139,33 @@ def record(session: Session, path: Path, url: str) -> None:
 
 
 @run.command()
+@click.argument("names", nargs=-1, metavar="[HOST|SPEC]...")
 @click.option("--strict", is_flag=True, help="Fail when no recordings were found.")
 @pass_session
-def replay(session: Session, strict: bool) -> None:
-    """Replay recorded pages offline. Fixtures test the spec; only a live run tests the site."""
+def replay(session: Session, names: tuple[str, ...], strict: bool) -> None:
+    """Replay recorded pages offline. Fixtures test the spec; only a live run tests the site.
+
+    With no argument every recording is replayed. A host or the path of its spec replays that one.
+    """
     from sourcelib.tools.fixtures import hosts
     from sourcelib.tools.fixtures import replay as replay_host
 
-    repository = session.repository()
+    repository = session.repository(*(Path(n) for n in names if _is_spec(n)))
     known = hosts(repository.root)
     if not known:
         click.echo("no recordings found", err=True)
         raise click.exceptions.Exit(1 if strict else 0)
 
     failed = 0
+    if names:
+        asked = [Path(n).name[: -len(".yaml")] if _is_spec(n) else n for n in names]
+        for host in asked:
+            if host not in known:
+                failed += 1
+                click.echo(f"{host}: no recording", err=True)
+        known = [host for host in dict.fromkeys(asked) if host in known]
+
+    total = len(known) + failed
     for host in known:
         path = repository.spec_path(host)
         if not path.exists():
@@ -148,5 +178,9 @@ def replay(session: Session, strict: bool) -> None:
             for line in differences:
                 click.echo(f"{host}: {line}", err=True)
 
-    click.echo(f"{len(known) - failed} of {len(known)} recordings replay unchanged")
+    click.echo(f"{total - failed} of {total} recordings replay unchanged")
     raise click.exceptions.Exit(1 if failed else 0)
+
+
+def _is_spec(name: str) -> bool:
+    return name.endswith(".yaml")

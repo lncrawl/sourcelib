@@ -29,6 +29,7 @@ sourcelib spec check                          # resolve and validate every docum
 sourcelib spec resolve specs/example.com.yaml # what a spec actually says once merged
 sourcelib spec schema -o schema.json          # the JSON Schema editors read
 sourcelib run replay                          # replay recorded pages
+sourcelib run replay example.com              # only that host's
 ```
 
 Against a live site, which is what the `fetch` extra is for:
@@ -46,7 +47,8 @@ chapters it looks at, so a site on a known platform needs no selectors. It saves
 base fits, and never replaces a file. `--dry-run` prints the spec instead of saving it.
 
 `run try` reports each field and exits non-zero on a failure, so an agent loop needs no output
-parsing. `--json` emits the same thing structurally.
+parsing. `--json` emits the same thing structurally. `--pages FILE` keeps the pages it fetches and
+answers from the file on the next run, so changing a selector does not ask the site again.
 
 ```python
 from sourcelib import Repository

@@ -48,6 +48,13 @@ The lesson is the rule's own: count the shape, not the symptom, and count it whe
 on the site. A grep over the crawlers measures how someone once solved a problem, which is a
 different fact from what the site serves.
 
+### Declined, with the count
+
+- **A step that decodes base64: 2 hosts on 2026-12-26.** `sakuranovel.id` and `dreame.com` carry a
+  chapter as base64 of its text and nothing more. Four other hooks call `b64decode` on the way to
+  decrypting (`docln.net`, `purrfiction.io`, `readthedrama.com`, `wtr-lab.com`), and a step would
+  remove none of them.
+
 Three rules hold the line and none is negotiable for convenience:
 
 - **No control flow.** No conditionals, no user loops, no expressions, no arithmetic. `paginate` is the

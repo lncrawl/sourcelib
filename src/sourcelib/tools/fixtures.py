@@ -10,8 +10,10 @@ The repository contract leaves this format to the implementation, so it is one g
 from __future__ import annotations
 
 import gzip
+import hashlib
 import json
 from pathlib import Path
+from threading import Lock
 from typing import Any
 
 from sourcelib.net.protocol import Fetched, Fetcher
@@ -21,6 +23,7 @@ from sourcelib.tools.trial import COMPARED
 
 __all__ = [
     "FIXTURE_NAME",
+    "KeptFetcher",
     "Recording",
     "RecordingFetcher",
     "compare",
@@ -83,6 +86,69 @@ class RecordingFetcher:
             "headers": dict(response.headers),
             "text": response.text,
         }
+
+
+class KeptFetcher:
+    """Answers from a file of pages fetched before, and fetches and keeps what is not in it.
+
+    For changing a spec without asking the site again: a selector reads the same page however often
+    it is rewritten. A request is keyed by its method, address and body, since a POST to one address
+    answers differently per body. The file is no fixture and carries no expected result.
+    """
+
+    def __init__(self, inner: Fetcher, path: Path) -> None:
+        self.inner = inner
+        self.path = path
+        self.pages: dict[str, dict[str, Any]] = {}
+        self.fetched = 0
+        self._lock = Lock()
+        if path.exists():
+            with gzip.open(path, "rb") as handle:
+                self.pages = json.loads(handle.read().decode("utf-8"))
+
+    def fetch(self, method: str, url: str, **options: Any) -> Fetched:
+        key = _key(method, url, options)
+        return self._kept(key) or self._keep(key, self.inner.fetch(method, url, **options))
+
+    def render(self, url: str, *, wait_for: str | None = None) -> Fetched:
+        key = _key("RENDER", url, {})
+        return self._kept(key) or self._keep(key, self.inner.render(url, wait_for=wait_for))
+
+    def _kept(self, key: str) -> Fetched | None:
+        with self._lock:
+            page = self.pages.get(key)
+        if page is None:
+            return None
+        return Fetched(page["final_url"], page["text"], page["headers"], page["status"])
+
+    def _keep(self, key: str, response: Fetched) -> Fetched:
+        with self._lock:
+            self.fetched += 1
+            self.pages[key] = {
+                "final_url": response.url,
+                "status": response.status,
+                "headers": dict(response.headers),
+                "text": response.text,
+            }
+        return response
+
+    def save(self) -> None:
+        if not self.fetched:
+            return
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        payload = json.dumps(self.pages, ensure_ascii=False, sort_keys=True).encode("utf-8")
+        with gzip.GzipFile(filename=str(self.path), mode="wb", mtime=0) as handle:
+            handle.write(payload)
+
+
+def _key(method: str, url: str, options: dict[str, Any]) -> str:
+    body = {name: options.get(name) for name in ("form", "json", "data") if options.get(name)}
+    if method == "GET" and not body:
+        return url
+    if not body:
+        return f"{method} {url}"
+    digest = hashlib.sha256(json.dumps(body, sort_keys=True, default=repr).encode("utf-8"))
+    return f"{method} {url} {digest.hexdigest()[:16]}"
 
 
 def path_for(root: Path, host: str) -> Path:

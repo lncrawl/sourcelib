@@ -10,7 +10,16 @@ from click.testing import CliRunner
 from sourcelib.cli import sourcelib
 from sourcelib.net.protocol import FetchError
 from sourcelib.net.wrappers import MappingFetcher
-from sourcelib.tools.fixtures import Recording, RecordingFetcher, compare, hosts, load, replay, save
+from sourcelib.tools.fixtures import (
+    KeptFetcher,
+    Recording,
+    RecordingFetcher,
+    compare,
+    hosts,
+    load,
+    replay,
+    save,
+)
 from sourcelib.tools.trial import run_trial
 
 SPEC_YAML = """spec: 1
@@ -203,3 +212,102 @@ class TestCliReplay:
     def test_no_recordings_is_only_an_error_under_strict(self, repo):
         assert self._replay(repo).exit_code == 0
         assert self._replay(repo, "--strict").exit_code == 1
+
+
+class TestCliReplayOne:
+    @staticmethod
+    def _replay(repo, *extra):
+        return CliRunner().invoke(
+            sourcelib, ["-C", str(repo), "run", "replay", *extra], catch_exceptions=False
+        )
+
+    @staticmethod
+    def _second_host(repo, live):
+        (repo / "specs" / "other.test.yaml").write_text(
+            SPEC_YAML.replace("css: h1", "css: h2"), encoding="utf-8"
+        )
+        recording = load(repo, "e.test")
+        save(repo, "other.test", Recording(recording.url, recording.pages, recording.expected))
+
+    def test_a_host_replays_only_that_one(self, repo, live):
+        record(repo, live)
+        self._second_host(repo, live)
+        assert self._replay(repo).exit_code == 1
+        result = self._replay(repo, "e.test")
+        assert result.exit_code == 0
+        assert "1 of 1 recordings replay unchanged" in result.output
+
+    def test_the_path_of_a_spec_names_its_host(self, repo, live):
+        record(repo, live)
+        self._second_host(repo, live)
+        result = self._replay(repo, str(repo / "specs" / "other.test.yaml"))
+        assert result.exit_code == 1
+        assert "other.test: novel.title" in result.output
+        assert "0 of 1" in result.output
+
+    def test_a_host_with_no_recording_fails(self, repo, live):
+        record(repo, live)
+        result = self._replay(repo, "e.test", "absent.test")
+        assert result.exit_code == 1
+        assert "absent.test: no recording" in result.output
+        assert "1 of 2" in result.output
+
+
+class TestKeptPages:
+    def test_a_second_run_asks_the_site_for_nothing(self, repo, live, tmp_path):
+        spec, url, file = (
+            repo / "specs" / "e.test.yaml",
+            "https://e.test/novel/x",
+            tmp_path / "p.gz",
+        )
+        first = KeptFetcher(live, file)
+        assert run_trial(spec, url, first, root=repo).ok
+        first.save()
+        assert first.fetched == 4
+
+        gone = MappingFetcher({})
+        second = KeptFetcher(gone, file)
+        assert run_trial(spec, url, second, root=repo).ok
+        assert (second.fetched, gone.calls) == (0, [])
+
+    def test_a_page_not_kept_is_fetched_and_added(self, repo, live, tmp_path):
+        spec, url, file = (
+            repo / "specs" / "e.test.yaml",
+            "https://e.test/novel/x",
+            tmp_path / "p.gz",
+        )
+        first = KeptFetcher(live, file)
+        run_trial(spec, url, first, root=repo, sample=1)
+        first.save()
+
+        second = KeptFetcher(live, file)
+        run_trial(spec, url, second, root=repo, sample=3)
+        assert second.fetched == 3 - len([k for k in first.pages if "/c/" in k])
+        assert len(second.pages) == 4
+
+    def test_a_post_is_kept_per_body(self, tmp_path):
+        inner = MappingFetcher({"https://e.test/api": "x"})
+        kept = KeptFetcher(inner, tmp_path / "p.gz")
+        kept.fetch("POST", "https://e.test/api", form={"page": 1})
+        kept.fetch("POST", "https://e.test/api", form={"page": 2})
+        kept.fetch("POST", "https://e.test/api", form={"page": 1})
+        assert len(inner.calls) == 2
+
+    def test_try_keeps_pages_in_the_file_named(self, repo, live, tmp_path, monkeypatch):
+        import contextlib
+        import sys
+
+        # The package's own `run` is the click group, which hides the module of that name.
+        monkeypatch.setattr(
+            sys.modules["sourcelib.cli.run"], "_fetcher", lambda *_: contextlib.nullcontext(live)
+        )
+        file = tmp_path / "pages.gz"
+        arguments = ["run", "try", str(repo / "specs" / "e.test.yaml"), "https://e.test/novel/x"]
+        result = CliRunner().invoke(sourcelib, [*arguments, "--pages", str(file)])
+        assert result.exit_code == 0, result.output
+        assert file.exists()
+        assert "4 page(s) fetched, 4 kept" in result.output
+        calls = len(live.calls)
+        result = CliRunner().invoke(sourcelib, [*arguments, "--pages", str(file)])
+        assert "0 page(s) fetched, 4 kept" in result.output
+        assert len(live.calls) == calls

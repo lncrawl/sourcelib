@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.9] - 2026-12-26
+
+### Added
+
+- `sourcelib run try --pages FILE` keeps every page it fetches in the file and answers from it on the next run, so a spec can be changed without asking the site again.
+- `sourcelib run replay` takes hosts or spec paths and replays only those. With none it replays every recording, as before.
+
 ## [0.5.8] - 2026-12-26
 
 ### Changed
