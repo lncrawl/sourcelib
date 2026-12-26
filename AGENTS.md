@@ -133,6 +133,26 @@ Each of these has already been got wrong once, and none of them failed loudly.
   `base_url` nor `rate_limit` and its base declares both, so anything reading the raw file paces a
   spec that inherits one wrongly. `Repository.pace` is the only place that answers it.
 
+## Backward compatibility
+
+Definitions update themselves and apps do not, so old and new meet in both directions.
+[tests/test_compatibility.py](tests/test_compatibility.py) enforces the first two rules.
+
+- **Every spec that works keeps working.** Within `spec: 1` nothing a spec can say is removed, renamed,
+  narrowed, made required, or given another meaning or default. [tests/spec-1.txt](tests/spec-1.txt) lists
+  all of it. Adding a line is fine. Removing or changing one breaks published specs and needs `spec: 2`
+  (format section 1.4), so keep the old name working beside the new one instead.
+- **Installed apps get patch releases.** The app accepts every later release of the same minor version, so
+  what it imports, and how it calls it, stays within one. A new parameter is optional. Breaking any of it
+  takes a new minor version here, and then a release of the app.
+- **A new load-time check breaks specs too**, if it refuses one that works. No list can show that, so run
+  `sourcelib spec check` over the definitions before releasing one.
+- **What is added here cannot be used at once.** An installed app refuses a spec that names something newer
+  than its interpreter. `poe compat` in the definitions repository holds specs back until the oldest
+  supported app can read them.
+- **`spec: 2` has to wait longer.** Version 0.5.7 and older read any number as 1, so they would load such a
+  spec and misread it. `poe compat` cannot see that. Publish none while an app with one is supported.
+
 ## Anything that changes what a spec produces
 
 The definitions repository records fixtures of real pages and replays them in CI. A change to

@@ -41,15 +41,20 @@ Paragraphs beginning **Note** are informative.
 
 ### 1.4 Versions
 
-`spec` names the version of the whole contract: the keys (§3 to §7), the steps (§8) and the hook
-points (§9).
+`spec` names the version of the whole contract: the keys, placeholders and filters (§3 to §7), the steps
+(§8), and the hook points with what a hook is given (§9).
 
-| Change       | What it does                                                  | `spec`           |
-| ------------ | ------------------------------------------------------------- | ---------------- |
-| **Breaking** | Removes a key, step or point, or changes what one means       | MUST increase    |
-| **Additive** | Adds a key, step or point and leaves the others as they were  | MUST NOT change  |
+| Change       | What it does to any of them                                                | `spec`          |
+| ------------ | -------------------------------------------------------------------------- | --------------- |
+| **Breaking** | Removes or renames one, changes its meaning or default, accepts less, or requires more | MUST increase |
+| **Additive** | Adds one, or accepts more, and leaves the others as they were              | MUST NOT change |
 
-An interpreter MUST refuse a version newer than it implements, and MUST go on reading the older ones.
+So a spec that conforms to a version conforms to it for good, and every later interpreter reads it. What
+has been replaced keeps working, and its description SHOULD name the replacement. Correcting an
+interpreter that does not do what this document says is neither kind of change.
+
+An interpreter MUST refuse a version newer than it implements, in a spec or in any of its ancestors
+(§3.6), and MUST go on reading the older ones.
 
 An addition is safe because an interpreter that does not know a name refuses it at load (§3.7) instead
 of ignoring it.
@@ -166,7 +171,7 @@ An interpreter MUST be able to print a resolved spec.
 An interpreter MUST refuse a spec for any of the following, before making a request, with an error that
 names the field:
 
-1. An unknown key, a missing `spec`, or a value of the wrong type.
+1. An unknown key, a missing `spec` or one that is too new (§1.4), or a value of the wrong type.
 2. A combination of keys this document forbids.
 3. A selector that does not parse (§4.3), or a regular expression that does not compile.
 4. A template naming an unknown placeholder, filter or var, or a placeholder not available there (§5.2).

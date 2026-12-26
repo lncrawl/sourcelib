@@ -66,6 +66,17 @@ class TestMerge:
 
 
 class TestResolveFile:
+    def test_an_ancestor_of_a_newer_version_is_refused(self, repo):
+        # The merged document says 1, so only the ancestor itself can tell.
+        repo.write("base/top.yaml", "spec: 2\n")
+        repo.write("base/theme.yaml", "spec: 1\nextends: base/top.yaml\n")
+        path = repo.write(
+            "specs/a.example.yaml",
+            "spec: 1\nextends: base/theme.yaml\nbase_url: https://a.example/\n",
+        )
+        with pytest.raises(ResolveError, match=r"base/top\.yaml: version 2 needs a newer"):
+            resolve_file(path, root=repo.root)
+
     def test_a_two_line_alias_inherits_everything(self, repo):
         repo.write(
             "specs/example.com.yaml",

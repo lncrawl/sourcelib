@@ -72,6 +72,10 @@ practice: a spec naming the new key would declare a version an old client skips 
 doing so takes every spec extending it out of service at the same time. Loud refusal at load is the
 better trade, and it is the failure the rule was written to prevent in the first place.
 
+Removing, renaming or narrowing is always breaking, and so is another default or a new required key.
+[tests/spec-1.txt](../../../tests/spec-1.txt) lists everything a spec may say, and the tests fail when a
+line no longer holds or a new one is missing. Add the lines they print. Never remove one.
+
 An additive change edits `docs/format.md` and its revision date. A breaking one keeps the old text beside
 it as `docs/format-v1.md`, because `spec:` exists so both can be live at once.
 

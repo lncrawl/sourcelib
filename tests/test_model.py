@@ -215,6 +215,11 @@ class TestSourceSpec:
         with pytest.raises(ValidationError, match="spec"):
             load_document({"base_url": "https://example.com/"})
 
+    def test_a_newer_spec_version_is_refused(self):
+        # Read as version 1 it would load, and mean something else.
+        with pytest.raises(ValidationError, match="needs a newer interpreter"):
+            load_document({"spec": 2, "base_url": "https://example.com/"})
+
     @pytest.mark.parametrize("url", ["example.com", "//example.com", "ftp://example.com"])
     def test_base_url_must_be_absolute_http(self, url):
         with pytest.raises(ValidationError, match="absolute http"):

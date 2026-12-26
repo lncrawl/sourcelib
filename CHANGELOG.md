@@ -9,6 +9,10 @@ All notable changes to this project are documented here. The format is based on 
 - The JSON Schema no longer has `x-generator`, so it changes only when the format does.
 - `sourcelib spec schema --check` compares the content of the file and ignores its formatting.
 
+### Fixed
+
+- A definition whose `spec` is newer than this version reads is refused, also where only a base it extends is newer.
+
 ## [0.5.7] - 2026-12-26
 
 ### Fixed

@@ -1,0 +1,399 @@
+filter lower
+filter plus
+filter slug
+filter urlencode
+filter urlencode_plus
+hook chapter.body
+hook chapter.request
+hook chapter.url
+hook check_response
+hook login
+hook novel.alt_titles
+hook novel.authors
+hook novel.cover
+hook novel.language
+hook novel.request
+hook novel.status
+hook novel.synopsis
+hook novel.tags
+hook novel.title
+hook novel.translators
+hook search.items
+hook search.request
+hook toc.items
+hook toc.request
+hook toc.volumes
+key ChapterStage.body defaults to null
+key ChapterStage.body takes Extractor
+key ChapterStage.body takes null
+key ChapterStage.join defaults to ""
+key ChapterStage.join takes string
+key ChapterStage.request defaults to null
+key ChapterStage.request takes Request
+key ChapterStage.request takes null
+key ChapterStage.url defaults to null
+key ChapterStage.url takes Extractor
+key ChapterStage.url takes null
+key ChapterStage.url takes string
+key Extractor.all defaults to false
+key Extractor.all takes boolean
+key Extractor.attr defaults to "text"
+key Extractor.attr takes array of string
+key Extractor.attr takes string
+key Extractor.const defaults to null
+key Extractor.const takes anything
+key Extractor.const takes null
+key Extractor.css defaults to null
+key Extractor.css takes null
+key Extractor.css takes string
+key Extractor.default defaults to null
+key Extractor.default takes anything
+key Extractor.default takes null
+key Extractor.fallback takes array of Extractor
+key Extractor.header defaults to null
+key Extractor.header takes null
+key Extractor.header takes string
+key Extractor.json defaults to null
+key Extractor.json takes null
+key Extractor.json takes string
+key Extractor.pipe defaults to null
+key Extractor.pipe takes array of object
+key Extractor.pipe takes array of string
+key Extractor.pipe takes null
+key Extractor.pipe takes string
+key Extractor.regex defaults to null
+key Extractor.regex takes null
+key Extractor.regex takes string
+key ItemList.css defaults to null
+key ItemList.css takes null
+key ItemList.css takes string
+key ItemList.fields takes object of Extractor
+key ItemList.fields takes object of string
+key ItemList.json defaults to null
+key ItemList.json takes null
+key ItemList.json takes string
+key ItemList.regex defaults to null
+key ItemList.regex takes null
+key ItemList.regex takes string
+key ItemList.require takes array of string
+key ItemList.reverse defaults to false
+key ItemList.reverse takes boolean
+key ItemList.script defaults to null
+key ItemList.script takes null
+key ItemList.script takes string
+key ItemList.sort_by defaults to null
+key ItemList.sort_by takes null
+key ItemList.sort_by takes string
+key NovelStage.alt_titles defaults to null
+key NovelStage.alt_titles takes Extractor
+key NovelStage.alt_titles takes null
+key NovelStage.authors defaults to null
+key NovelStage.authors takes Extractor
+key NovelStage.authors takes null
+key NovelStage.cover defaults to null
+key NovelStage.cover takes Extractor
+key NovelStage.cover takes null
+key NovelStage.language defaults to null
+key NovelStage.language takes Extractor
+key NovelStage.language takes null
+key NovelStage.request defaults to null
+key NovelStage.request takes Request
+key NovelStage.request takes null
+key NovelStage.status defaults to null
+key NovelStage.status takes Extractor
+key NovelStage.status takes null
+key NovelStage.synopsis defaults to null
+key NovelStage.synopsis takes Extractor
+key NovelStage.synopsis takes null
+key NovelStage.tags defaults to null
+key NovelStage.tags takes Extractor
+key NovelStage.tags takes null
+key NovelStage.title defaults to null
+key NovelStage.title takes Extractor
+key NovelStage.title takes null
+key NovelStage.translators defaults to null
+key NovelStage.translators takes Extractor
+key NovelStage.translators takes null
+key Paginate.concurrent defaults to null
+key Paginate.concurrent takes boolean
+key Paginate.concurrent takes null
+key Paginate.first defaults to 1
+key Paginate.first takes Extractor
+key Paginate.first takes integer
+key Paginate.last defaults to null
+key Paginate.last takes Extractor
+key Paginate.last takes integer
+key Paginate.last takes null
+key Paginate.next defaults to null
+key Paginate.next takes Extractor
+key Paginate.next takes null
+key Paginate.step defaults to 1
+key Paginate.step takes integer
+key Paginate.url defaults to null
+key Paginate.url takes null
+key Paginate.url takes string
+key Paginate.while defaults to null
+key Paginate.while takes "has_items"
+key Paginate.while takes null
+key Request.encoding defaults to null
+key Request.encoding takes null
+key Request.encoding takes string
+key Request.form defaults to null
+key Request.form takes null
+key Request.form takes string
+key Request.from takes array of Request
+key Request.get defaults to null
+key Request.get takes null
+key Request.get takes string
+key Request.headers takes object of string
+key Request.name defaults to null
+key Request.name takes null
+key Request.name takes string
+key Request.page defaults to null
+key Request.page takes null
+key Request.page takes string
+key Request.paginate defaults to null
+key Request.paginate takes Paginate
+key Request.paginate takes null
+key Request.payload takes object
+key Request.post defaults to null
+key Request.post takes null
+key Request.post takes string
+key Request.render defaults to false
+key Request.render takes boolean
+key Request.wait_for defaults to null
+key Request.wait_for takes null
+key Request.wait_for takes string
+key SearchStage.css defaults to null
+key SearchStage.css takes null
+key SearchStage.css takes string
+key SearchStage.fields takes object of Extractor
+key SearchStage.fields takes object of string
+key SearchStage.json defaults to null
+key SearchStage.json takes null
+key SearchStage.json takes string
+key SearchStage.regex defaults to null
+key SearchStage.regex takes null
+key SearchStage.regex takes string
+key SearchStage.request defaults to null
+key SearchStage.request takes Request
+key SearchStage.request takes null
+key SearchStage.require takes array of string
+key SearchStage.reverse defaults to false
+key SearchStage.reverse takes boolean
+key SearchStage.script defaults to null
+key SearchStage.script takes null
+key SearchStage.script takes string
+key SearchStage.sort_by defaults to null
+key SearchStage.sort_by takes null
+key SearchStage.sort_by takes string
+key SourceSpec.base_url defaults to null
+key SourceSpec.base_url takes null
+key SourceSpec.base_url takes string
+key SourceSpec.can_login defaults to null
+key SourceSpec.can_login takes boolean
+key SourceSpec.can_login takes null
+key SourceSpec.can_search defaults to null
+key SourceSpec.can_search takes boolean
+key SourceSpec.can_search takes null
+key SourceSpec.chapter defaults to null
+key SourceSpec.chapter takes ChapterStage
+key SourceSpec.chapter takes null
+key SourceSpec.chapters_per_volume defaults to 100
+key SourceSpec.chapters_per_volume takes integer
+key SourceSpec.disabled defaults to null
+key SourceSpec.disabled takes null
+key SourceSpec.disabled takes string
+key SourceSpec.encoding defaults to null
+key SourceSpec.encoding takes null
+key SourceSpec.encoding takes string
+key SourceSpec.extends defaults to null
+key SourceSpec.extends takes null
+key SourceSpec.extends takes string
+key SourceSpec.has_manga defaults to false
+key SourceSpec.has_manga takes boolean
+key SourceSpec.has_mtl defaults to false
+key SourceSpec.has_mtl takes boolean
+key SourceSpec.headers takes object of string
+key SourceSpec.hooks takes object of string
+key SourceSpec.hooks takes string
+key SourceSpec.language defaults to null
+key SourceSpec.language takes null
+key SourceSpec.language takes string
+key SourceSpec.novel defaults to null
+key SourceSpec.novel takes NovelStage
+key SourceSpec.novel takes null
+key SourceSpec.parser defaults to null
+key SourceSpec.parser takes null
+key SourceSpec.parser takes string
+key SourceSpec.pipes takes object of array of object
+key SourceSpec.pipes takes object of array of string
+key SourceSpec.rate_limit defaults to 3.0
+key SourceSpec.rate_limit takes number
+key SourceSpec.search defaults to null
+key SourceSpec.search takes SearchStage
+key SourceSpec.search takes null
+key SourceSpec.spec takes integer
+key SourceSpec.toc defaults to null
+key SourceSpec.toc takes TocStage
+key SourceSpec.toc takes null
+key SourceSpec.vars takes object of Var
+key TocStage.items defaults to null
+key TocStage.items takes ItemList
+key TocStage.items takes null
+key TocStage.request defaults to null
+key TocStage.request takes Request
+key TocStage.request takes null
+key TocStage.volumes defaults to null
+key TocStage.volumes takes ItemList
+key TocStage.volumes takes null
+key Var.all defaults to false
+key Var.all takes boolean
+key Var.attr defaults to "text"
+key Var.attr takes array of string
+key Var.attr takes string
+key Var.const defaults to null
+key Var.const takes anything
+key Var.const takes null
+key Var.css defaults to null
+key Var.css takes null
+key Var.css takes string
+key Var.default defaults to null
+key Var.default takes anything
+key Var.default takes null
+key Var.fallback takes array of Extractor
+key Var.header defaults to null
+key Var.header takes null
+key Var.header takes string
+key Var.json defaults to null
+key Var.json takes null
+key Var.json takes string
+key Var.on defaults to "novel"
+key Var.on takes "chapter"
+key Var.on takes "novel"
+key Var.on takes "url"
+key Var.on takes Request
+key Var.pipe defaults to null
+key Var.pipe takes array of object
+key Var.pipe takes array of string
+key Var.pipe takes null
+key Var.pipe takes string
+key Var.regex defaults to null
+key Var.regex takes null
+key Var.regex takes string
+key Var.renew defaults to false
+key Var.renew takes boolean
+placeholder {chapter} in chapter
+placeholder {item} in a row
+placeholder {novel_url} in chapter
+placeholder {novel_url} in novel
+placeholder {novel_url} in toc
+placeholder {origin} in a paged request
+placeholder {origin} in a row
+placeholder {origin} in chapter
+placeholder {origin} in novel
+placeholder {origin} in paginate
+placeholder {origin} in search
+placeholder {origin} in toc
+placeholder {origin} in var
+placeholder {page} in a paged request
+placeholder {page} in paginate
+placeholder {query} in search
+placeholder {request_url} in paginate
+placeholder {vars} in a paged request
+placeholder {vars} in a row
+placeholder {vars} in chapter
+placeholder {vars} in novel
+placeholder {vars} in paginate
+placeholder {vars} in search
+placeholder {vars} in toc
+placeholder {vars} in var
+step collapse_spaces takes no argument
+step collapse_spaces: text to text
+step count takes no argument
+step count: list to text
+step drop_empty takes no argument
+step drop_empty: list to list
+step drop_empty_nodes takes no argument
+step drop_empty_nodes: node to node
+step drop_leading takes matches
+step drop_leading takes matches without its name
+step drop_leading takes within
+step drop_leading: node to node
+step inner_html takes no argument
+step inner_html: node to html
+step join takes separator
+step join takes separator without its name
+step join: list to text, needs separator
+step keep_attrs takes names
+step keep_attrs takes names without its name
+step keep_attrs: node to node, needs names
+step lines_to_html takes attr
+step lines_to_html takes no argument
+step lines_to_html takes tag
+step lines_to_html takes tag without its name
+step lines_to_html: list to html
+step lower takes no argument
+step lower: text to text
+step max takes no argument
+step max: list to text
+step min takes no argument
+step min: list to text
+step normalize_unicode takes form
+step normalize_unicode takes form without its name
+step normalize_unicode takes no argument
+step normalize_unicode: text to text
+step paragraphs takes block_tags
+step paragraphs takes block_tags without its name
+step paragraphs takes no argument
+step paragraphs takes preserve
+step paragraphs: node to html
+step parse_html takes no argument
+step parse_html takes parser
+step parse_html takes parser without its name
+step parse_html: text to node
+step regex takes group
+step regex takes pattern
+step regex takes pattern without its name
+step regex: text to text
+step reject takes pattern
+step reject takes pattern without its name
+step reject: text to text
+step replace takes pattern
+step replace takes pattern without its name
+step replace takes with
+step replace: text to text
+step split takes separator
+step split takes separator without its name
+step split: text to list, needs separator
+step strip_css takes selectors
+step strip_css takes selectors without its name
+step strip_css: node to node, needs selectors
+step strip_matching takes pattern
+step strip_matching takes pattern without its name
+step strip_matching takes tags
+step strip_matching: node to node
+step strip_prefix takes prefix
+step strip_prefix takes prefix without its name
+step strip_prefix: text to text, needs prefix
+step strip_suffix takes suffix
+step strip_suffix takes suffix without its name
+step strip_suffix: text to text, needs suffix
+step strip_tags takes names
+step strip_tags takes names without its name
+step strip_tags: node to node, needs names
+step text takes no argument
+step text: node to text
+step title_case takes no argument
+step title_case: text to text
+step trim takes no argument
+step trim: text to text
+step unique takes no argument
+step unique: list to list
+step unlazy_images takes no argument
+step unlazy_images: node to node
+step unwrap takes names
+step unwrap takes names without its name
+step unwrap: node to node, needs names
+step unwrap_all takes no argument
+step unwrap_all: node to node

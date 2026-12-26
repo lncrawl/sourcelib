@@ -22,6 +22,7 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 __all__ = [
+    "FORMAT_VERSION",
     "ChapterStage",
     "Extractor",
     "ItemList",
@@ -36,7 +37,11 @@ __all__ = [
     "STAGE_FIELDS",
     "hook_points",
     "templates_of",
+    "too_new",
 ]
+
+#: The newest `spec` this package implements.
+FORMAT_VERSION = 1
 
 Step = str | dict[str, Any]
 PipeRef = str | list[Step]
@@ -74,6 +79,13 @@ def hook_points() -> frozenset[str]:
         points.add(f"{stage}.request")
         points.update(f"{stage}.{field}" for field in fields)
     return frozenset(points)
+
+
+def too_new(version: Any) -> str | None:
+    """Why a document of this `spec` cannot be read, or None where it can (format section 1.4)."""
+    if not isinstance(version, int) or version <= FORMAT_VERSION:
+        return None
+    return f"version {version} needs a newer interpreter, this one reads up to {FORMAT_VERSION}"
 
 
 class Node(BaseModel):
@@ -613,6 +625,14 @@ class SourceSpec(Node):
         default=None,
         description="How to read one chapter's text.",
     )
+
+    @field_validator("spec")
+    @classmethod
+    def _implemented(cls, value: int) -> int:
+        reason = too_new(value)
+        if reason:
+            raise ValueError(reason)
+        return value
 
     @field_validator("base_url")
     @classmethod

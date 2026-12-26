@@ -20,6 +20,8 @@ Three workflows, run in order from the Actions tab. Read them rather than trusti
 
 - `uv run poe lint` and `uv run poe test` clean.
 - The changelog section for the new version is written.
+- **Decide between a patch and a minor version.** Apps that are already installed get patch releases, so one
+  never removes or changes what they import. `tests/test_compatibility.py` lists that.
 - **Decide whether this release changes what a spec produces.** That is the question that matters
   most, and it is answered in the next section.
 

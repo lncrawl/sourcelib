@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from sourcelib.spec.layout import EXTENDABLE
-from sourcelib.spec.model import SourceSpec
+from sourcelib.spec.model import SourceSpec, too_new
 from sourcelib.spec.parse import parse_yaml
 
 __all__ = ["MAX_DEPTH", "ResolveError", "merge", "resolve_document", "resolve_file"]
@@ -88,6 +88,10 @@ def resolve_document(
             raise ResolveError(f"extends chain deeper than {MAX_DEPTH}: {' -> '.join(chain)}")
 
         parent = parse_yaml(parent_path.read_text(encoding="utf-8"))
+        # Here, because the child's own `spec` replaces it below and nothing would see it again.
+        reason = too_new(parent.get("spec"))
+        if reason:
+            raise ResolveError(f"{reference}: {reason}")
         # The child's own extends is consumed, and the parent's takes its place so the
         # chain keeps walking upward.
         child = {k: v for k, v in merged.items() if k != "extends"}
