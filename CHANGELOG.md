@@ -2,6 +2,17 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.10] - 2026-12-27
+
+### Changed
+
+- **Python 3.11.5 or newer is required**, because `soupsieve` 4 needs it.
+- Fetching needs `lncrawl-scraper` 1.11.0 or newer. With it, a page fetched with `render` opens a window in the `headed` browser mode.
+
+### Fixed
+
+- A small page of nested elements can no longer keep a selector busy for minutes (CVE-2026-126190). `soupsieve` 4.0.0 or newer is required for that. Recordings stay valid.
+
 ## [0.5.9] - 2026-12-26
 
 ### Added
@@ -327,6 +338,7 @@ First release. Implements [RFC-0001](docs/0001-source-definition.md) at `spec: 1
 - IDNA2008 is required, not the standard library's codec.
 - Fetching is an extra. A base install validates, resolves and transforms with no HTTP stack.
 
+[0.5.10]: https://github.com/lncrawl/sourcelib/compare/v0.5.9...v0.5.10
 [0.5.9]: https://github.com/lncrawl/sourcelib/compare/v0.5.8...v0.5.9
 [0.5.8]: https://github.com/lncrawl/sourcelib/compare/v0.5.7...v0.5.8
 [0.5.7]: https://github.com/lncrawl/sourcelib/compare/v0.5.6...v0.5.7
