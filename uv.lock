@@ -541,7 +541,7 @@ wheels = [
 
 [[package]]
 name = "lncrawl-sourcelib"
-version = "0.5.9"
+version = "0.5.10"
 source = { editable = "." }
 dependencies = [
     { name = "beautifulsoup4" },
