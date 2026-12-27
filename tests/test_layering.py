@@ -82,10 +82,14 @@ def test_core_imports_nothing_of_ours_but_core():
             assert imported.startswith("core"), f"{module} reaches out to {imported}"
 
 
-def test_transform_imports_only_core_values():
-    """The step registry is the one module a spec author's mental model rests on directly."""
+def test_transform_imports_only_core_values_and_patterns():
+    """The step registry is the one module a spec author's mental model rests on directly.
+
+    `core.patterns` is how a step runs a pattern with a time limit, and imports nothing of ours.
+    """
     reached = imports_of(SRC / "core" / "transform.py")
-    assert reached <= {"core.values"}
+    assert reached <= {"core.values", "core.patterns"}
+    assert imports_of(SRC / "core" / "patterns.py") == set()
 
 
 def test_every_module_has_a_layer():

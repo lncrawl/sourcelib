@@ -59,13 +59,45 @@ _StrictLoader.add_constructor(
 )
 
 
+#: How many values a document may hold once every alias is followed. A real spec holds a few
+#: hundred, and ten short lines of nested aliases stand for a billion.
+MAX_VALUES = 100_000
+
+
+def _measure(value: Any, sizes: dict[int, int], inside: set[int]) -> int:
+    """How many values *value* holds, counting an aliased one each time something names it.
+
+    An alias is one object however often it is named, so the document loads small. Everything that
+    reads it afterwards walks it at its full size, which is what this counts without walking it.
+    """
+    if not isinstance(value, (dict, list)):
+        return 1
+    key = id(value)
+    if key in sizes:
+        return sizes[key]
+    if key in inside:
+        raise ValueError("an alias names the value it is inside")
+    inside.add(key)
+    children = value.values() if isinstance(value, dict) else value
+    total = 1 + sum(_measure(child, sizes, inside) for child in children)
+    inside.discard(key)
+    if total > MAX_VALUES:
+        raise ValueError(f"the document's aliases stand for more than {MAX_VALUES} values")
+    sizes[key] = total
+    return total
+
+
 def parse_yaml(text: str) -> dict[str, Any]:
-    """Parse a YAML document, refusing duplicate keys."""
-    data = yaml.load(text, Loader=_StrictLoader)
+    """Parse a YAML document, refusing duplicate keys and aliases that multiply (section 3.1)."""
+    try:
+        data = yaml.load(text, Loader=_StrictLoader)
+    except RecursionError:
+        raise ValueError("a spec document is nested too deeply") from None
     if data is None:
         return {}
     if not isinstance(data, dict):
         raise ValueError("a spec document must be a mapping")
+    _measure(data, {}, set())
     return data
 
 

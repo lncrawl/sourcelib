@@ -2,6 +2,27 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.0] - 2026-12-27
+
+### Changed
+
+- **The `regex` package is now required**, 2022.10.31 or newer, and an app has to allow `lncrawl-sourcelib` 0.6 to take this release.
+- **A hook path must name a file in `hooks/`**, as the repository contract says. Any other Python file in the checkout is refused.
+- Fetching needs `lncrawl-scraper` 1.12.0 or newer. With it a challenged host is solved with Chrome on a plain `fetch` install, which never had the `websockets` package the solver used to wait for.
+- A pattern in a spec is stopped after ten seconds on one text, as an error that names it. It used to run until it finished, and nothing else in the program moved meanwhile.
+- A pattern is still read by the rules of Python's `re`, and one that `re` refuses is refused. It is now run by `regex`, whose `\w`, `\b` and `\s` part from `re` on a few characters: a combining mark counts as part of a word, and a superscript or a fraction does not. No pattern in the published definitions reads its recorded pages differently, so recordings stay valid.
+- One stage reads at most 10 000 pages, and a walk that would pass that is an error. `Client(max_pages=...)` sets another number.
+- Only `http` and `https` addresses are requested, also where a link on a page or a form's `action` gives the address.
+- A recording and a `--pages` file no longer hold `Set-Cookie` headers. One made before keeps its own until it is recorded again.
+
+### Fixed
+
+- A placeholder reads each name of its path as a key and never as an attribute, so a spec can no longer read this program's own modules or environment through a path such as `{vars.x.__class__}`. Recordings stay valid.
+- A document whose aliases stand for more than 100 000 values, or name the value they are inside, is refused instead of being read for hours.
+- A `while` walk no longer ends at a page that could not be fetched, which left a novel with only the chapters before that page and no error. It ends at a page with no items, or one the site answers with 404 or 410, and any other failure is an error. A site that answers a page past its last one with another status now fails where it used to stop. Recordings stay valid.
+- A pager naming an enormous last page is an error before anything is fetched, where it used to run out of memory.
+- A `"` in a value that `lines_to_html` writes as an attribute no longer ends the attribute. Recordings stay valid.
+
 ## [0.5.10] - 2026-12-27
 
 ### Changed
@@ -338,6 +359,7 @@ First release. Implements [RFC-0001](docs/0001-source-definition.md) at `spec: 1
 - IDNA2008 is required, not the standard library's codec.
 - Fetching is an extra. A base install validates, resolves and transforms with no HTTP stack.
 
+[0.6.0]: https://github.com/lncrawl/sourcelib/compare/v0.5.10...v0.6.0
 [0.5.10]: https://github.com/lncrawl/sourcelib/compare/v0.5.9...v0.5.10
 [0.5.9]: https://github.com/lncrawl/sourcelib/compare/v0.5.8...v0.5.9
 [0.5.8]: https://github.com/lncrawl/sourcelib/compare/v0.5.7...v0.5.8

@@ -1,6 +1,7 @@
 """Template interpolation, per format section 5."""
 
 import pytest
+from bs4 import BeautifulSoup
 from helpers import context_for
 
 from sourcelib.core.template import (
@@ -188,6 +189,38 @@ class TestRender:
 
     def test_context_for_drops_absent_extras(self):
         assert "page" not in context_for(ORIGIN, page=None)
+
+    def test_a_longer_path_reads_keys_all_the_way_down(self):
+        context = context_for(ORIGIN, {"data": {"book": {"_id": "7"}}})
+        assert render("{vars.data.book._id}", context) == "7"
+
+    @pytest.mark.parametrize(
+        "path",
+        [
+            "origin.__class__",
+            "page.real",
+            "chapter.title.upper",
+            "vars.node.name",
+            "vars.node.__init__",
+            "vars.node.__init__.__globals__",
+            "vars.rows.__len__",
+            "item.title.__class__.__mro__",
+        ],
+    )
+    def test_a_name_is_never_read_as_an_attribute(self, path):
+        # Format section 11. From an element, `__init__.__globals__` reaches every loaded module,
+        # and a spec could send what it found there to its own host.
+        node = BeautifulSoup("<h1>T</h1>", "html.parser").h1
+        context = context_for(
+            ORIGIN,
+            {"node": node, "rows": ["a", "b"]},
+            page=3,
+            chapter={"title": "One"},
+            item={"title": "One"},
+        )
+        with pytest.raises(TemplateError, match="no value in this context"):
+            render(f"{{{path}}}", context)
+        assert render(f"[{{{path}}}]", context, strict=False) == "[]"
 
 
 class TestClosedSets:

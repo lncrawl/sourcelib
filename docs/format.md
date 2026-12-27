@@ -80,6 +80,10 @@ of ignoring it.
 A spec is one mapping, written in YAML 1.2 [YAML] or JSON. Both give the same model. In YAML 1.2 only
 `true` and `false` are booleans, so `on`, `off`, `yes` and `no` are strings and the key `on` is a key.
 
+An alias that names the value it is inside MUST be refused. A document whose aliases stand for more than
+100 000 values, counting an aliased value each time it is named, SHOULD be refused: a few lines of nested
+aliases stand for more than can be read.
+
 Keys are spelled exactly as they are here. An implementation whose language reserves `while` or `from`
 may use another name internally, and MUST NOT accept that name in a spec.
 
@@ -541,9 +545,17 @@ request:
   paginate: { while: has_items }
 ```
 
-**When it ends.** `while` ends at the first page that has no items or cannot be fetched, and that page and
-anything after it is discarded. `next` ends where there is no link, or the link leads to a page already
-read. With `last`, a page that cannot be fetched is an error.
+**When it ends.** `while` ends at the first page that has no items, or that the site answers is not there,
+which is status 404 or 410. That page and anything after it is discarded. A page that cannot be fetched
+for any other reason is an error, and a refusal, a wait the site asks for and a failed connection are such
+reasons: none of them says the list has ended, and ending there would leave a list cut short and no word
+of it. `next` ends where there is no link, or the link leads to a page already read. With `last`, a page
+that cannot be fetched is an error.
+
+**How far.** How many pages there are is the site's to say, as a number on its pager or as one more link.
+An interpreter MUST set a most that one stage reads, and a walk that would pass it is an error, decided
+before anything is fetched where `last` gives the number. It SHOULD be far above any real list. This
+interpreter reads 10 000.
 
 **In parallel.** With `while` or `last`, pages may be fetched in parallel unless `concurrent` is `false`.
 With `next` they cannot, and `concurrent: true` MUST be refused. Pages MUST be put together in page order,
@@ -785,9 +797,14 @@ A parameter ending in `?` may be left out. `names` and `selectors` are a string 
 | `join(separator)`                   | Joins the entries                                                                        |
 | `max`, `min`                        | The largest or smallest of the first numbers found in each entry, spelled as it was. Empty where there are none |
 | `count`                             | How many entries there are                                                               |
-| `lines_to_html(tag?, attr?)`        | Wraps each entry that is not empty in `tag` (default `p`), or in an empty `tag` with the entry as its `attr`. A `<` that starts no HTML element is escaped |
+| `lines_to_html(tag?, attr?)`        | Wraps each entry that is not empty in `tag` (default `p`), or in an empty `tag` with the entry as its `attr`. A `<` that starts no HTML element is escaped, and so is a `"` in an `attr` |
 
-Regular expressions are Python's [PYRE], and match anywhere unless anchored.
+Regular expressions are Python's [PYRE], and match anywhere unless anchored. The syntax is that module's
+and no more: an interpreter that runs a pattern with another engine MUST refuse what [PYRE] refuses, and
+MUST read the rest as [PYRE] does. Which characters `\w`, `\b` and `\s` take, and which letters are the
+same when case is ignored, MAY follow the engine's own Unicode tables, so a spec SHOULD NOT rest on a
+character where two tables part: a combining mark, a superscript or a fraction. An interpreter stops a
+pattern that runs too long (§11).
 
 ### 8.4 `paragraphs`
 
@@ -953,12 +970,24 @@ trusted to write code. To keep that true:
 
 - An interpreter MUST NOT let a spec read a file outside its repository. This covers `extends` and `hooks`,
   symbolic links included.
+- An interpreter MUST read each name of a placeholder's path (§5.1) as a key of the value before it, and
+  MUST NOT read one as an attribute, a method or anything else its own language puts on that value. A name
+  that is no key has no value (§5.2).
 - A service that runs a submitted spec MUST take hooks only from files already installed with it, and MUST
   NOT accept Python in a request.
 - A new or changed hook is code, and MUST be reviewed as code.
+- An interpreter MUST request `http` and `https` addresses only, whoever gave the address.
+- An interpreter MUST stop a pattern (§8.3) that is still running after the time it allows, as an error that
+  names the pattern, and SHOULD let its other work go on while one runs. A pattern can be written, without
+  meaning to, so that a short text keeps it busy for hours. This interpreter allows ten seconds for one use.
 
-A spec does choose the addresses that are requested. A service that runs submitted specs SHOULD refuse
-addresses on its own network.
+A spec does choose the addresses that are requested, and so does the site: a link on a page is requested
+like any other. A service that runs submitted specs SHOULD refuse addresses on its own network, and where
+the request is made rather than where the novel's address is given.
+
+What a spec produces is the site's markup. `paragraphs` leaves out `script` elements, but keeps what it
+preserves whole, an image with every attribute it had, and `inner_html` keeps everything. An application
+that shows a body or a synopsis MUST treat it as untrusted.
 
 ## 12. References
 

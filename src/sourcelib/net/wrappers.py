@@ -13,7 +13,7 @@ from collections.abc import Callable, Mapping
 from threading import Lock
 from typing import Any
 
-from sourcelib.net.protocol import Fetched, Fetcher, FetchError
+from sourcelib.net.protocol import Fetched, Fetcher, FetchError, NoSuchPage
 
 __all__ = ["MappingFetcher", "SessionFetcher"]
 
@@ -114,8 +114,9 @@ class MappingFetcher:
         if url not in self.pages:
             self.missing.append(url)
             # A spec reaching a URL the mapping does not hold usually means the spec changed its
-            # request, which is worth reporting rather than silently passing.
-            raise FetchError(
+            # request, which is worth reporting rather than silently passing. It is also how the
+            # page after the last reads in a recording: the site had none, so none was kept.
+            raise NoSuchPage(
                 f"nothing recorded for {url}. Re-record if the spec changed on purpose"
             )
         return _as_fetched(url, self.pages[url])

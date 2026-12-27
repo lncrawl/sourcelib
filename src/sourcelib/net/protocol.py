@@ -13,11 +13,19 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any, Protocol
 
-__all__ = ["FetchError", "Fetched", "Fetcher"]
+__all__ = ["FetchError", "Fetched", "Fetcher", "NoSuchPage"]
 
 
 class FetchError(Exception):
     """A request could not be made, or `page:` named a document not yet fetched."""
+
+
+class NoSuchPage(FetchError):
+    """What was asked has no such page, which is an answer and not a failure to get one.
+
+    Its own class because a walk that goes on until a page runs dry ends here (format section
+    6.9), and must not end at a page that was refused or never reached.
+    """
 
 
 class Fetched:

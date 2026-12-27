@@ -61,7 +61,6 @@ def solver() -> Any:
     unattended `auto` waits out its budget for somebody who is not there.
     """
     try:
-        import websockets  # type: ignore[import-not-found]  # noqa: F401
         from scraper.browsers import pick_chromium  # type: ignore[import-not-found]
         from scraper.cdp import CdpSolver  # type: ignore[import-not-found]
     except ImportError:  # pragma: no cover

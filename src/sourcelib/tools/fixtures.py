@@ -36,6 +36,14 @@ __all__ = [
 
 FIXTURE_NAME = "recording.json.gz"
 
+#: Response headers that are never written to a file. A cookie is a session, sometimes a signed-in
+#: one, and a recording is committed where anyone can read it.
+UNKEPT_HEADERS = frozenset({"set-cookie", "set-cookie2"})
+
+
+def _kept_headers(headers: Any) -> dict[str, str]:
+    return {name: value for name, value in headers.items() if name.lower() not in UNKEPT_HEADERS}
+
 
 class Recording:
     """Responses captured from one host, and the result the spec produced from them."""
@@ -83,7 +91,7 @@ class RecordingFetcher:
             "method": method,
             "final_url": response.url,
             "status": response.status,
-            "headers": dict(response.headers),
+            "headers": _kept_headers(response.headers),
             "text": response.text,
         }
 
@@ -127,7 +135,7 @@ class KeptFetcher:
             self.pages[key] = {
                 "final_url": response.url,
                 "status": response.status,
-                "headers": dict(response.headers),
+                "headers": _kept_headers(response.headers),
                 "text": response.text,
             }
         return response

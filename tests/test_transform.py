@@ -170,6 +170,19 @@ class TestListSteps:
         step = {"lines_to_html": {"tag": "img", "attr": "src"}}
         assert apply_step(["a.jpg", "b.jpg"], step) == '<img src="a.jpg"/><img src="b.jpg"/>'
 
+    def test_lines_to_html_keeps_a_quote_inside_the_attribute(self):
+        step = {"lines_to_html": {"tag": "img", "attr": "src"}}
+        assert apply_step(['x" onerror="alert(1)'], step) == (
+            '<img src="x&quot; onerror=&quot;alert(1)"/>'
+        )
+
+    def test_lines_to_html_leaves_an_address_as_it_was(self):
+        # Escaping `&` too would change every recorded body that has a query string in it.
+        step = {"lines_to_html": {"tag": "img", "attr": "src"}}
+        assert apply_step(["https://e/i.jpg?a=1&b=2"], step) == (
+            '<img src="https://e/i.jpg?a=1&b=2"/>'
+        )
+
     def test_lines_to_html_skips_blank_entries(self):
         assert apply_step(["a", "  ", "b"], "lines_to_html") == "<p>a</p><p>b</p>"
 

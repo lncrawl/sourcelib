@@ -89,6 +89,19 @@ class TestLoading:
         with pytest.raises(HookError, match="escapes the repository"):
             HookRegistry(repo).load("../../etc/passwd")
 
+    def test_python_outside_the_hooks_folder_is_refused(self, repo):
+        # Importing runs the file, so a spec could otherwise pick any script in the checkout.
+        ran = repo / "ran.txt"
+        (repo / "scripts").mkdir()
+        (repo / "scripts" / "tool.py").write_text(
+            f"from pathlib import Path\nPath({str(ran)!r}).write_text('x')\n"
+            "def chapter_body(value, doc, ctx):\n    return value\n",
+            encoding="utf-8",
+        )
+        with pytest.raises(HookError, match="must name a file in hooks/"):
+            HookRegistry(repo).bind("scripts/tool.py")
+        assert not ran.exists()
+
     def test_a_non_python_path_is_refused(self, repo):
         (repo / "hooks" / "sites" / "notes.txt").write_text("x", encoding="utf-8")
         with pytest.raises(HookError, match="not a Python file"):

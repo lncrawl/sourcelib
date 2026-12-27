@@ -12,13 +12,13 @@ from __future__ import annotations
 
 import copy
 import json as jsonlib
-import re
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 from urllib.parse import urljoin
 
 from bs4 import Tag
 
+import sourcelib.core.patterns as patterns
 from sourcelib.core.document import Document
 from sourcelib.core.template import render
 from sourcelib.core.transform import REGISTRY, apply_pipe
@@ -114,7 +114,7 @@ def json_in(text: str, pattern: str | None = None) -> Any:
     try:
         if pattern is None:
             return jsonlib.loads(text)
-        match = re.search(pattern, text)
+        match = patterns.search(pattern, text)
         if match is None:
             return None
         start = match.end()
@@ -237,11 +237,11 @@ def _from_json_row(spec: Extractor, row: Any) -> Any:
 
 
 def _match(spec: Extractor, text: str, want_all: bool | None = None) -> Any:
-    pattern = re.compile(spec.regex or "")
-    group = 1 if pattern.groups else 0
+    pattern = spec.regex or ""
+    group = 1 if patterns.compiled(pattern).groups else 0
     if spec.all if want_all is None else want_all:
-        return [match.group(group) for match in pattern.finditer(text)]
-    match = pattern.search(text)
+        return [match.group(group) for match in patterns.finditer(pattern, text)]
+    match = patterns.search(pattern, text)
     return match.group(group) if match else None
 
 

@@ -15,6 +15,7 @@ from typing import Any
 import soupsieve
 from pydantic import BaseModel
 
+import sourcelib.core.patterns as patterns
 from sourcelib.core.template import (
     TemplateError,
     allowed_roots,
@@ -206,7 +207,7 @@ def _check_patterns(spec: SourceSpec) -> list[Problem]:
         pattern = getattr(node, "regex", None)
         if isinstance(pattern, str):
             try:
-                re.compile(pattern)
+                patterns.compiled(pattern)
             except re.error as error:
                 problems.append(Problem(f"{where}.regex", f"not a pattern: {error}"))
     return problems

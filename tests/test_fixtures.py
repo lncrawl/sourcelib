@@ -95,6 +95,20 @@ class TestRecording:
         bodies = load(repo, "e.test").expected["bodies"]
         assert all(set(b) == {"id", "characters"} for b in bodies)
 
+    @pytest.mark.parametrize("keeper", ["recording", "kept"])
+    def test_a_cookie_is_never_written_down(self, keeper, tmp_path):
+        # A recording is committed where anyone can read it, and a cookie is somebody's session.
+        url = "https://e.test/novel/x"
+        answer = (NOVEL, {"Set-Cookie": "session=abc", "X-Total-Pages": "3"})
+        inner = MappingFetcher({url: answer})
+        fetcher = (
+            RecordingFetcher(inner) if keeper == "recording" else KeptFetcher(inner, tmp_path / "p")
+        )
+        response = fetcher.fetch("GET", url)
+        assert fetcher.pages[url]["headers"] == {"X-Total-Pages": "3"}
+        # The crawl itself still sees what the site sent.
+        assert response.headers["Set-Cookie"] == "session=abc"
+
     def test_it_is_listed_by_host(self, repo, live):
         record(repo, live)
         assert hosts(repo) == ["e.test"]

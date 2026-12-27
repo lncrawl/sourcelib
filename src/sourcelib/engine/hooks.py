@@ -21,6 +21,7 @@ from collections.abc import Callable, Iterator, Mapping
 from pathlib import Path
 from typing import Any
 
+from sourcelib.spec.layout import HOOKS
 from sourcelib.spec.model import hook_points
 
 __all__ = [
@@ -183,6 +184,10 @@ class HookRegistry:
         # A spec must not read outside the repository (section 11).
         if not target.is_relative_to(self.root):
             raise HookError(f"hook path {reference!r} escapes the repository")
+        # Importing a file runs it, so a spec must not be able to pick any other Python in the
+        # checkout (repository contract section 3).
+        if target.relative_to(self.root).parts[:1] != (HOOKS,):
+            raise HookError(f"hook path {reference!r} must name a file in {HOOKS}/")
         if not target.exists():
             raise HookError(f"hook path {reference!r} does not exist")
         if target.suffix != ".py":

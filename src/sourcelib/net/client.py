@@ -15,12 +15,12 @@ from collections.abc import Callable, Mapping, MutableMapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from itertools import count
 from typing import Any
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlsplit
 
 from sourcelib.core.document import DEFAULT_PARSER, Document
 from sourcelib.core.template import render_any, render_url
 from sourcelib.extract import extract
-from sourcelib.net.protocol import Fetched, Fetcher, FetchError
+from sourcelib.net.protocol import Fetched, Fetcher, FetchError, NoSuchPage
 from sourcelib.spec.model import Request
 
 __all__ = ["Client", "encode_payload", "harvest_form"]
@@ -32,7 +32,48 @@ DEFAULT_WORKERS = 16
 #: A `while` walk is speculative, so its window is also what it can waste past the end.
 SPECULATIVE_WORKERS = 4
 
+#: The most pages one stage reads. The count comes from the site, as a number on its pager or as
+#: one more link, so without a ceiling the site decides how much is fetched and held. Far above
+#: any real list: ten thousand chapters at ten to a page is a thousand pages.
+MAX_PAGES = 10_000
+
+#: What a site answers for a page it has not got: not found, and gone.
+NO_SUCH_PAGE = frozenset({404, 410})
+
 Context = Mapping[str, Any]
+
+
+def _require_web(url: str) -> None:
+    """Refuse an address that is not a website's (format section 11).
+
+    Here as well as in the HTTP layer, because a link on a page is fetched like any other address
+    and not every `Fetcher` is one that checks.
+    """
+    try:
+        scheme = urlsplit(url).scheme.lower()
+    except ValueError:
+        scheme = ""
+    if scheme not in ("http", "https"):
+        raise FetchError(f"{url!r} is not an http or https address")
+
+
+def _is_no_such_page(error: BaseException) -> bool:
+    """Whether *error* is the site saying it has no such page (format section 6.9).
+
+    The status is read off the error's `response`, where an HTTP library puts it, so this module
+    knows the answer without knowing the library. A rate limit, a challenge and a connection that
+    failed carry no such status, and neither does any other one a site answers with.
+    """
+    if isinstance(error, NoSuchPage):
+        return True
+    status = getattr(getattr(error, "response", None), "status_code", None)
+    return status in NO_SUCH_PAGE
+
+
+def _endless(pages: int, ceiling: int) -> FetchError:
+    return FetchError(
+        f"read {pages} pages without reaching the last, and a stage reads at most {ceiling}"
+    )
 
 
 class Client:
@@ -47,6 +88,7 @@ class Client:
         encoding: str | None = None,
         pipes: Mapping[str, Any] | None = None,
         workers: int = DEFAULT_WORKERS,
+        max_pages: int = MAX_PAGES,
     ) -> None:
         self.fetcher = fetcher
         self.parser = parser
@@ -54,6 +96,7 @@ class Client:
         self.encoding = encoding
         self.pipes = pipes
         self.workers = max(1, workers)
+        self.max_pages = max(1, max_pages)
 
     # -- one document ----------------------------------------------------------------- #
 
@@ -144,6 +187,7 @@ class Client:
         url = render_url(target, context) if target else default_url
         if not url:
             raise FetchError("a request with no address needs a stage default")
+        _require_web(url)
 
         if request.render:
             return self._document(self.fetcher.render(url, wait_for=request.wait_for))
@@ -168,6 +212,7 @@ class Client:
             url = url if request.post else action
             if not url:
                 raise FetchError("the harvested form declares no action and no post url was given")
+            _require_web(url)
             kind, body = "form", {**harvested, **payload}
         elif request.post is not None:
             kind, body = encode_payload(payload, headers)
@@ -233,15 +278,22 @@ class Client:
             if count_items is None:
                 raise FetchError("while: has_items needs a way to tell whether a page yielded rows")
             numbers = count(begin, paginate.step)
-            return _until_empty(first, one, numbers, count_items, workers, limit)
+            return _until_empty(first, one, numbers, count_items, workers, limit, self.max_pages)
 
         # Without `first`, the sequence was fixed at 2, 3, 4 and a site numbering from zero
         # silently lost a page while reporting success.
         end = self._number(paginate.last, first, begin - paginate.step)
-        wanted = list(range(begin, end + 1, paginate.step))
-        truncated = bool(limit and len(wanted) + 1 > limit)
+        # Counted before anything is listed: the number is the site's, and a list of a billion
+        # page numbers is held before the first of them is fetched.
+        more = max(0, (end - begin) // paginate.step + 1)
+        truncated = bool(limit and more + 1 > limit)
         if limit:
-            wanted = wanted[: max(0, limit - 1)]
+            more = min(more, max(0, limit - 1))
+        if more + 1 > self.max_pages:
+            raise FetchError(
+                f"`last` reads as {more + 1} pages, and a stage reads at most {self.max_pages}"
+            )
+        wanted = [begin + index * paginate.step for index in range(more)]
         return [first, *_in_order(one, wanted, workers)], truncated
 
     def _number(self, value: Any, first: Document, fallback: int) -> int:
@@ -270,6 +322,8 @@ class Client:
         pages = [first]
         seen = {first.url}
         while not (limit and len(pages) >= limit):
+            if len(pages) >= self.max_pages:
+                raise _endless(len(pages), self.max_pages)
             link = extract(request.paginate.next, pages[-1], kind="url", pipes=self.pipes)
             target = link[0] if isinstance(link, list) and link else link
             # A spec's own regex handles a site reusing one link for "next page" and "next
@@ -314,28 +368,40 @@ def _until_empty(
     count_items: Callable[[Document], int],
     workers: int,
     limit: int | None,
+    ceiling: int = MAX_PAGES,
 ) -> tuple[list[Document], bool]:
-    """Walk until a page yields nothing.
+    """Walk until a page yields nothing, or the site has no such page.
 
     Speculative: nothing says how many pages there are, so a window is asked for together and
-    kept only up to the first that came back empty.
+    kept only up to the first that came back empty. A site that answers every number with rows
+    never does, which is what *ceiling* is for.
+
+    Any other failure is raised. Every failure used to end the walk, so a page the site refused
+    in the middle of a list left a novel with the chapters before it and no error.
     """
 
-    def attempt(number: int) -> Document | None:
-        # The page after the last is expected to fail, and that is how the walk finds the end.
+    def attempt(number: int) -> Document | Exception:
+        # Kept and not raised here: a window reaches past the end, and what failed out there
+        # must not count once an earlier page of the window has ended the walk.
         try:
             return one(number)
-        except Exception:
-            return None
+        except Exception as error:
+            return error
 
     pages = [first]
     window = min(workers, SPECULATIVE_WORKERS)
     while not (limit and len(pages) >= limit):
+        if len(pages) >= ceiling:
+            raise _endless(len(pages), ceiling)
         size = min(window, limit - len(pages)) if limit else window
-        for document in _in_order(attempt, [next(numbers) for _ in range(size)], workers):
-            if document is None or count_items(document) <= 0:
+        for outcome in _in_order(attempt, [next(numbers) for _ in range(size)], workers):
+            if isinstance(outcome, Exception):
+                if _is_no_such_page(outcome):
+                    return pages, False
+                raise outcome
+            if count_items(outcome) <= 0:
                 return pages, False
-            pages.append(document)
+            pages.append(outcome)
     return pages, True
 
 

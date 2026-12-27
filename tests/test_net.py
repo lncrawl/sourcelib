@@ -1,12 +1,13 @@
 """Requests and pagination, per format section 6."""
 
 import time
+from typing import Any
 
 import pytest
 from helpers import context_for, run_request, walk_pages
 
 from sourcelib.core.document import Document
-from sourcelib.net.client import DEFAULT_WORKERS, encode_payload, harvest_form
+from sourcelib.net.client import DEFAULT_WORKERS, Client, encode_payload, harvest_form
 from sourcelib.net.protocol import Fetched, FetchError
 from sourcelib.net.wrappers import MappingFetcher
 from sourcelib.spec.model import Paginate, Request
@@ -414,7 +415,7 @@ class TestPaginateWhile:
         )
         assert len(pages) == 2
 
-    def test_it_stops_when_a_page_cannot_be_fetched(self):
+    def test_it_stops_at_a_page_that_was_never_there(self):
         first = Document.from_html(rows(1), url="https://e/list")
         pages, _ = walk_pages(
             first,
@@ -447,6 +448,98 @@ class TestPaginateWhile:
                 MappingFetcher({}),
                 context_for(ORIGIN),
             )
+
+
+class Answered(Exception):
+    """An error status, in the shape an HTTP library raises one: the reply is on `response`."""
+
+    def __init__(self, status):
+        super().__init__(f"HTTP {status}")
+        self.response = type("Reply", (), {"status_code": status})()
+
+
+class Refused(Exception):
+    """A request the site did not answer as a page: a rate limit, a challenge, a dropped line."""
+
+
+class Site:
+    """Pages of two rows, where a page may be an error instead."""
+
+    def __init__(self, pages, **failing):
+        self.answers: dict[int, Any] = {number: rows(2, number) for number in range(2, pages + 1)}
+        self.answers.update({int(name[1:]): error for name, error in failing.items()})
+        self.asked: list[int] = []
+
+    def fetch(self, method, url, **options):
+        number = int(url.rsplit("=", 1)[1])
+        self.asked.append(number)
+        answer = self.answers.get(number, rows(0))
+        if isinstance(answer, Exception):
+            raise answer
+        return Fetched(url, answer)
+
+    render = None
+
+
+class TestAWalkEndsOnlyWhereTheListDoes:
+    """A page that could not be fetched says nothing about whether the list went on.
+
+    Every failure used to end a `while` walk. A site that asked for a wait in the middle of a
+    chapter list then gave a novel with the chapters before it, and the crawl reported success.
+    """
+
+    def walk(self, site, concurrent=False, limit=None):
+        return walk_pages(
+            Document.from_html(rows(2), url="https://e/list"),
+            paginate(
+                **{"while": "has_items", "url": "https://e/list?page={page}"},
+                concurrent=concurrent,
+            ),
+            site,
+            context_for(ORIGIN),
+            count_items=count_rows,
+            limit=limit,
+        )
+
+    @pytest.mark.parametrize("status", [404, 410])
+    def test_a_page_the_site_has_not_got_ends_it(self, status):
+        pages, truncated = self.walk(Site(3, p4=Answered(status)))
+        assert len(pages) == 3 and truncated is False
+
+    @pytest.mark.parametrize(
+        "failure",
+        [Refused("rate limited"), FetchError("was refused: log in"), TimeoutError("no answer")]
+        + [Answered(status) for status in (400, 401, 403, 429, 500, 502, 503)],
+        ids=lambda failure: str(failure),
+    )
+    def test_any_other_failure_is_an_error_and_not_the_end(self, failure):
+        site = Site(5, p3=failure)
+        with pytest.raises(type(failure)) as raised:
+            self.walk(site)
+        # The error itself, so whoever reports it can still say what kind it was.
+        assert raised.value is failure
+
+    def test_it_is_an_error_in_a_window_too(self):
+        with pytest.raises(Refused):
+            self.walk(Site(9, p3=Refused("rate limited")), concurrent=True)
+
+    def test_a_failure_past_the_end_is_not_one(self):
+        # The window reaches past the end, and a site may refuse a page number it never had.
+        # Page 4 is empty, so what page 5 did is discarded like anything else out there.
+        site = Site(3, p5=Refused("rate limited"))
+        pages, _ = self.walk(site, concurrent=True)
+        assert len(pages) == 3
+        assert 5 in site.asked
+
+    def test_a_failure_before_the_end_is_one_whatever_follows(self):
+        with pytest.raises(Refused):
+            self.walk(Site(2, p3=Refused("rate limited"), p4=Answered(404)), concurrent=True)
+
+    def test_a_failure_past_a_limit_is_never_met(self):
+        site = Site(9, p4=Refused("rate limited"))
+        pages, truncated = self.walk(site, limit=3)
+        assert len(pages) == 3 and truncated is True
+        assert 4 not in site.asked
 
 
 class TestPaginateNext:
@@ -515,6 +608,110 @@ class TestPaginateNext:
             limit=3,
         )
         assert len(pages) == 3 and truncated is True
+
+
+class Endless:
+    """A site that has another page however far it is walked."""
+
+    def __init__(self):
+        self.calls = []
+
+    def fetch(self, method, url, **options):
+        self.calls.append(url)
+        number = int(url.rsplit("=", 1)[1])
+        link = f'<a class="next" href="/list?page={number + 1}">next</a>'
+        return Fetched(url, rows(1, number).replace("</body>", link + "</body>"))
+
+    def render(self, url, *, wait_for=None):  # pragma: no cover - not exercised
+        return self.fetch("GET", url)
+
+
+class TestPageCeiling:
+    """How many pages there are is the site's to say, so it cannot be the only limit."""
+
+    #: A first page whose pager says the list is a trillion pages long.
+    ABSURD = rows(2).replace("</body>", '<a class="last">1000000000000</a></body>')
+
+    def walk(self, fetcher, first, max_pages: Any = 6, limit: Any = None, **paging: Any):
+        client = Client(fetcher, max_pages=max_pages)
+        owner = Request().model_copy(update={"paginate": paginate(**paging)})
+        return client.pages(first, owner, context_for(ORIGIN), count_rows, limit)
+
+    def test_a_pager_naming_a_trillion_pages_fetches_none_of_them(self):
+        # The numbers used to be listed before the first was fetched, and that list did not fit.
+        first = Document.from_html(self.ABSURD, url="https://e/list?page=1")
+        fetcher = Endless()
+        with pytest.raises(FetchError, match="reads at most 10000"):
+            self.walk(
+                fetcher,
+                first,
+                max_pages=10_000,
+                last={"css": "a.last"},
+                url="https://e/list?page={page}",
+            )
+        assert fetcher.calls == []
+
+    def test_a_trial_limit_still_reads_the_start_of_such_a_list(self):
+        first = Document.from_html(self.ABSURD, url="https://e/list?page=1")
+        pages, truncated = self.walk(
+            Endless(), first, limit=3, last={"css": "a.last"}, url="https://e/list?page={page}"
+        )
+        assert len(pages) == 3 and truncated is True
+
+    def test_a_while_walk_that_never_runs_dry_is_an_error(self):
+        first = Document.from_html(rows(1), url="https://e/list?page=1")
+        with pytest.raises(FetchError, match="without reaching the last"):
+            self.walk(Endless(), first, url="https://e/list?page={page}", **{"while": "has_items"})
+
+    def test_a_next_link_that_never_ends_is_an_error(self):
+        first = Document.from_html(
+            '<a class="next" href="/list?page=2">next</a>', url="https://e/list?page=1"
+        )
+        fetcher = Endless()
+        with pytest.raises(FetchError, match="without reaching the last"):
+            self.walk(fetcher, first, next={"css": "a.next", "attr": "href"})
+        assert len(fetcher.calls) == 5
+
+    def test_a_list_within_the_ceiling_is_read_whole(self):
+        first = Document.from_html(rows(1), url="https://e/list?page=1")
+        pages, truncated = self.walk(Endless(), first, last=6, url="https://e/list?page={page}")
+        assert len(pages) == 6 and truncated is False
+
+
+class TestWebAddressesOnly:
+    """Format section 11: an address is the spec's or the site's, and neither may leave the web."""
+
+    @pytest.mark.parametrize(
+        "address", ["file:///etc/passwd", "ftp://e/x", "javascript:alert(1)", "/only/a/path"]
+    )
+    def test_anything_but_http_is_refused_before_it_is_asked_for(self, address):
+        fetcher = MappingFetcher({address: "x"})
+        with pytest.raises(FetchError, match="not an http or https address"):
+            run_request(request(), fetcher, context_for(ORIGIN), default_url=address)
+        assert fetcher.calls == []
+
+    def test_a_link_on_a_page_is_held_to_the_same_rule(self):
+        first = Document.from_html(
+            '<a class="next" href="file:///etc/passwd">next</a>', url="https://e/c/1"
+        )
+        fetcher = MappingFetcher({"file:///etc/passwd": "x"})
+        with pytest.raises(FetchError, match="not an http or https address"):
+            walk_pages(
+                first,
+                paginate(next={"css": "a.next", "attr": "href"}),
+                fetcher,
+                context_for(ORIGIN),
+            )
+        assert fetcher.calls == []
+
+    def test_so_is_the_action_of_a_harvested_form(self):
+        page = '<form action="file:///etc/passwd"><input name="t" value="1"/></form>'
+        fetcher = MappingFetcher({"https://example.com/s": page, "file:///etc/passwd": "x"})
+        with pytest.raises(FetchError, match="not an http or https address"):
+            run_request(
+                request(get="{origin}/s", form="form"), fetcher, context_for(ORIGIN, query="q")
+            )
+        assert fetcher.calls == [("GET", "https://example.com/s")]
 
 
 class TestNoPagination:

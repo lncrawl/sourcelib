@@ -151,12 +151,11 @@ def validate_template(template: str, roots: Collection[str]) -> None:
 def _lookup(path: str, context: Mapping[str, Any]) -> Any:
     current: Any = context
     for part in path.split("."):
-        if isinstance(current, Mapping):
-            if part not in current:
-                return None
-            current = current[part]
-        else:
-            current = getattr(current, part, None)
+        # By key and never by attribute (format section 11). A spec writes the path, and an
+        # attribute of one of this process's own objects leads to its modules and environment.
+        if not isinstance(current, Mapping) or part not in current:
+            return None
+        current = current[part]
         if current is None:
             return None
     return current

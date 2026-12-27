@@ -150,9 +150,6 @@ class TestBrowserSolver:
             sys.modules, "scraper.browsers", SimpleNamespace(pick_chromium=lambda: chromium)
         )
         monkeypatch.setitem(sys.modules, "scraper.cdp", SimpleNamespace(CdpSolver=solver_class))
-        # The transport too: `scraper.cdp` imports without it and only needs it once it drives a
-        # browser, so "this machine can run one" is not answered by the module alone.
-        monkeypatch.setitem(sys.modules, "websockets", SimpleNamespace())
 
     def test_a_machine_with_a_browser_gets_a_solver(self, monkeypatch):
         class Solver:
@@ -165,17 +162,15 @@ class TestBrowserSolver:
         # Hidden first, a window only where one would be seen and only when it is needed.
         assert made.options == {"mode": "auto"}
 
-    def test_without_the_transport_it_is_absent(self, monkeypatch):
+    def test_a_solver_is_made_without_websockets(self, monkeypatch):
         import builtins
         import sys
-        from types import SimpleNamespace
 
-        monkeypatch.setitem(
-            sys.modules,
-            "scraper.browsers",
-            SimpleNamespace(pick_chromium=lambda: "/usr/bin/chromium"),
-        )
-        monkeypatch.setitem(sys.modules, "scraper.cdp", SimpleNamespace(CdpSolver=object))
+        class Solver:
+            def __init__(self, **options):
+                self.options = options
+
+        self.install(monkeypatch, "/usr/bin/chromium", Solver)
         monkeypatch.delitem(sys.modules, "websockets", raising=False)
 
         real = builtins.__import__
@@ -186,9 +181,9 @@ class TestBrowserSolver:
             return real(name, *args, **kwargs)
 
         monkeypatch.setattr(builtins, "__import__", refuse)
-        # Built anyway, the solver would raise on its first call, and a caller reading that as
-        # "the host refused us" disables a site the browser never tried.
-        assert solver() is None
+        # Chrome is driven over a pipe since scraper 1.12, and the `fetch` extra never brought
+        # this package. Waiting for it left every plain install with no solver at all.
+        assert isinstance(solver(), Solver)
 
     def test_no_browser_installed_is_not_an_error(self, monkeypatch):
         self.install(monkeypatch, None, object)

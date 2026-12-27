@@ -75,7 +75,7 @@ module to `RANKS` there or its test fails.
 | Rank | Path            | What it holds                                                      |
 | ---- | --------------- | ------------------------------------------------------------------ |
 | 0    | `models.py`     | What a crawl produces: Novel, Chapter, Volume, SearchResult        |
-| 0    | `core/`         | `transform` (the typed step registry, importing nothing of ours), `template`, `document`, `urls`, `values`, `version` |
+| 0    | `core/`         | `transform` (the typed step registry, importing nothing of ours), `template`, `patterns`, `document`, `urls`, `values`, `version` |
 | 1    | `spec/`         | `model`, `parse` (YAML 1.2), `inherit` (`extends`), `validate`, `schema`, `lines`, `layout` |
 | 2    | `extract.py`    | The extractor engine and the evaluation order                      |
 | 2    | `items.py`      | Row reading, volume assignment, sorting                            |
@@ -119,10 +119,19 @@ Each of these has already been got wrong once, and none of them failed loudly.
   `html.parser` adds nothing, so any step reading a node's children must go through `_content_root`
   or it treats scaffolding as content. This produced `<p><html><body>text</body></html></p>` in a
   real recording, and separately made `drop_leading` find no blocks at all.
+- **A spec is written by someone not trusted to write code, and a page by nobody at all.** A
+  placeholder path once fell back to `getattr`, and `{vars.x.__init__.__globals__}` walked from an
+  element to the environment while validation passed. Whatever a spec or a site supplies is read as
+  data: a path by key, a page count against a ceiling, an address only as `http` or `https`
+  (format section 11). A pattern a spec wrote runs through `core.patterns`, which stops it after ten
+  seconds, and never through `re`, which cannot be stopped and holds every other thread meanwhile.
 - **An unrecognised step or hook name is a load-time error, never a runtime one.** A spec using
   something this version does not know must fail before the crawl, not per chapter at 3am.
 - **Concurrent pages are assembled by page index, never by completion order.** Chapter numbering is
   what a consumer stores and compares, so ordering by completion renumbers a library on every run.
+- **A `while` walk ends only where the list does.** At a page with no items, or one the site answers
+  with 404 or 410. Any other failure is raised: ending there once gave a novel the chapters before a
+  rate-limited page and reported success (format section 6.9).
 - **YAML is read as 1.2.** Under 1.1 `on: url` parses as a boolean key and a var silently loses its
   scope, so a document would read correctly in a JavaScript parser and wrongly here.
 - **IDNA2008, not the standard library's codec.** That one implements IDNA2003 and maps

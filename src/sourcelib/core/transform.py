@@ -26,6 +26,7 @@ from typing import Any
 from bs4 import BeautifulSoup, MarkupResemblesLocatorWarning, Tag
 from bs4.element import NavigableString, PreformattedString
 
+import sourcelib.core.patterns as patterns
 from sourcelib.core.values import as_list as _as_list
 from sourcelib.core.values import is_blank as _is_empty
 
@@ -212,13 +213,12 @@ def _strip_matching(
     tag = _as_tag(node)
     if not pattern:
         return tag
-    wanted = re.compile(pattern)
     names = _names(tags) if tags else None
 
     for found in tag.find_all(list(names) if names else True):
         if names is None and found.find(True) is not None:
             continue
-        if wanted.search(found.get_text()):
+        if patterns.search(str(pattern), found.get_text()):
             found.decompose()
     return tag
 
@@ -339,11 +339,11 @@ def _drop_leading(node: Any, matches: Any = None, within: Any = 1) -> Tag:
     tag = _as_tag(node)
     if not matches:
         raise StepError("drop_leading needs a `matches` pattern")
-    pattern = re.compile(str(matches))
     total = len(tag.get_text())
 
     for element in _blocks_of(tag)[: int(within)]:
-        if pattern.search(element.get_text()) and _looks_like_a_heading(element, total):
+        found = patterns.search(str(matches), element.get_text())
+        if found and _looks_like_a_heading(element, total):
             element.decompose()
             break  # at most one
     return tag
@@ -527,21 +527,21 @@ def _strip_suffix(value: Any, suffix: Any) -> str:
 def _replace(value: Any, pattern: Any = None, **kwargs: Any) -> str:
     if pattern is None:
         raise StepError("replace needs a `pattern`")
-    return re.sub(str(pattern), str(kwargs.get("with", "")), _text_of(value))
+    return patterns.sub(str(pattern), str(kwargs.get("with", "")), _text_of(value))
 
 
 def _regex(value: Any, pattern: Any = None, group: Any = 1) -> str:
     if pattern is None:
         raise StepError("regex needs a `pattern`")
-    compiled = re.compile(str(pattern))
-    match = compiled.search(_text_of(value))
+    match = patterns.search(str(pattern), _text_of(value))
     if match is None:
         return ""  # a filter: no match yields nothing
-    if compiled.groups == 0:
+    groups = patterns.compiled(str(pattern)).groups
+    if groups == 0:
         return match.group(0)
     index = int(group)
-    if index > compiled.groups:
-        raise StepError(f"regex has {compiled.groups} group(s), asked for {index}")
+    if index > groups:
+        raise StepError(f"regex has {groups} group(s), asked for {index}")
     return match.group(index) or ""
 
 
@@ -549,7 +549,7 @@ def _reject(value: Any, pattern: Any = None) -> str:
     if pattern is None:
         raise StepError("reject needs a `pattern`")
     text = _text_of(value)
-    return "" if re.search(str(pattern), text) else text
+    return "" if patterns.search(str(pattern), text) else text
 
 
 # --------------------------------------------------------------------------------------- #
@@ -629,7 +629,10 @@ def _lines_to_html(values: Any, tag: Any = "p", attr: Any = None) -> str:
         if not text.strip():
             continue
         if attr:
-            out.append(f'<{name} {attr}="{text}"/>')
+            # The quote alone, which is all that can end the attribute. Escaping `&` as well would
+            # change every address with a query string, and with it every recorded body.
+            quoted = text.replace('"', "&quot;")
+            out.append(f'<{name} {attr}="{quoted}"/>')
         elif isinstance(value, Tag):
             out.append(f"<{name}>{html.escape(text, quote=False)}</{name}>")
         else:
@@ -923,7 +926,7 @@ def _check_argument(spec: StepSpec, argument: Any) -> None:
                 return
             raise StepError(f"{spec.name} needs a `{name}`")
         try:
-            re.compile(str(pattern))
+            patterns.compiled(str(pattern))
         except re.error as error:
             raise StepError(f"{spec.name}: {pattern!r} is not a pattern: {error}") from error
 

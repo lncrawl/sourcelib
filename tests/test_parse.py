@@ -45,6 +45,29 @@ class TestDuplicateKeys:
         assert parsed["novel"]["title"] == {"css": "h1"}
 
 
+class TestAliases:
+    """An alias loads as one object and is read at its full size by everything after."""
+
+    def test_an_alias_is_read(self):
+        assert parse_yaml("a: &x [1, 2]\nb: *x") == {"a": [1, 2], "b": [1, 2]}
+
+    def test_aliases_that_multiply_are_refused(self):
+        # Seven lines for ten million values, which validation then walked one by one.
+        lines = ["l0: &l0 [" + ", ".join(["x"] * 10) + "]"]
+        for level in range(1, 7):
+            lines.append(f"l{level}: &l{level} [" + ", ".join([f"*l{level - 1}"] * 10) + "]")
+        with pytest.raises(ValueError, match="stand for more than"):
+            parse_yaml("\n".join(lines))
+
+    def test_an_alias_naming_what_it_is_inside_is_refused(self):
+        with pytest.raises(ValueError, match="names the value it is inside"):
+            parse_yaml("a: &x [1, *x]")
+
+    def test_nesting_past_what_can_be_read_is_refused(self):
+        with pytest.raises(ValueError, match="nested too deeply"):
+            parse_yaml("a: " + "[" * 5000 + "]" * 5000)
+
+
 class TestShape:
     def test_empty_document_is_an_empty_mapping(self):
         assert parse_yaml("") == {}
