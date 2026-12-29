@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.1] - 2026-12-29
+
+### Added
+
+- `SOURCELIB_APP_NAME` is the name given at a site that challenges every browser and lets in a client that says what it is. It is `lncrawl` by default, and an empty value never asks that way. It needs a scraper that has `app_name`.
+- The hidden browser presses the box of a check that waits for a click, where the scraper can. `SOURCELIB_TICK=0` leaves the box alone.
+
 ## [0.6.0] - 2026-12-27
 
 ### Changed
@@ -359,6 +366,7 @@ First release. Implements [RFC-0001](docs/0001-source-definition.md) at `spec: 1
 - IDNA2008 is required, not the standard library's codec.
 - Fetching is an extra. A base install validates, resolves and transforms with no HTTP stack.
 
+[0.6.1]: https://github.com/lncrawl/sourcelib/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/lncrawl/sourcelib/compare/v0.5.10...v0.6.0
 [0.5.10]: https://github.com/lncrawl/sourcelib/compare/v0.5.9...v0.5.10
 [0.5.9]: https://github.com/lncrawl/sourcelib/compare/v0.5.8...v0.5.9

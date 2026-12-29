@@ -6,6 +6,7 @@ layer underneath, and reimplementing any of them here would compete with state i
 
 from __future__ import annotations
 
+import inspect
 import os
 from collections.abc import Mapping
 from typing import Any
@@ -13,12 +14,23 @@ from urllib.parse import urlencode
 
 from sourcelib.net.protocol import Fetched, FetchError
 
-__all__ = ["BROWSER_MODES", "ScraperFetcher", "describe_failure", "requires_scraper", "solver"]
+__all__ = [
+    "BROWSER_MODES",
+    "DEFAULT_APP_NAME",
+    "ScraperFetcher",
+    "config",
+    "describe_failure",
+    "requires_scraper",
+    "solver",
+]
 
 _MISSING = "fetching needs the scraper. Install it with: pip install 'lncrawl-sourcelib[fetch]'"
 
 #: How the browser presents itself, from `SOURCELIB_BROWSER`.
 BROWSER_MODES = ("auto", "headed", "headless")
+
+#: What the app calls itself, and so what a definition is tried and recorded under.
+DEFAULT_APP_NAME = "lncrawl"
 
 
 def requires_scraper() -> Any:
@@ -53,6 +65,35 @@ def _requested_mode() -> str:
     return mode if mode in BROWSER_MODES else "auto"
 
 
+def _requested_name() -> str:
+    """The name given at a site that challenges every browser, from `SOURCELIB_APP_NAME`.
+
+    The app's own by default, so that a site is read here as the app will read it. Set it to
+    nothing to never ask under a name.
+    """
+    return os.environ.get("SOURCELIB_APP_NAME", DEFAULT_APP_NAME).strip()
+
+
+def _wants_tick() -> bool:
+    """Whether the hidden browser may press the box of a check. `SOURCELIB_TICK=0` says no."""
+    return os.environ.get("SOURCELIB_TICK", "1").strip().lower() not in ("0", "false", "no", "off")
+
+
+def _accepted(target: Any, options: dict[str, Any]) -> dict[str, Any]:
+    """Those of *options* that this version of the scraper knows.
+
+    The extra allows releases from before either existed, and an option they do not know is a
+    `TypeError` where a crawl without it would have worked.
+    """
+    try:
+        known = inspect.signature(target).parameters
+    except (TypeError, ValueError):  # pragma: no cover
+        return {}
+    if any(each.kind is inspect.Parameter.VAR_KEYWORD for each in known.values()):
+        return dict(options)
+    return {name: value for name, value in options.items() if name in known}
+
+
 def solver() -> Any:
     """A browser solver when this machine can run one, else None.
 
@@ -67,7 +108,17 @@ def solver() -> Any:
         return None
     if pick_chromium() is None:  # pragma: no cover
         return None
-    return CdpSolver(mode=_requested_mode())
+    return CdpSolver(mode=_requested_mode(), **_accepted(CdpSolver, {"tick": _wants_tick()}))
+
+
+def config() -> Any:
+    """How this package asks a site when nobody handed it a session: as the app does."""
+    scraper = requires_scraper()
+    options: dict[str, Any] = {}
+    name = _requested_name()
+    if name:
+        options["app_name"] = name
+    return scraper.ScraperConfig(browser=solver(), **_accepted(scraper.ScraperConfig, options))
 
 
 def _form_body(form: Mapping[str, Any], encoding: str | None) -> Any:
@@ -92,7 +143,7 @@ class ScraperFetcher:
     def __init__(self, session: Any = None, origin: str = "", rate_limit: float = 0.0) -> None:
         if session is None:
             scraper = requires_scraper()
-            session = scraper.Scraper(origin=origin, config=scraper.ScraperConfig(browser=solver()))
+            session = scraper.Scraper(origin=origin, config=config())
             if origin and rate_limit > 0:
                 # By origin rather than per call, so concurrent pages share one budget.
                 session.state.pacer.learn(session.state.memory.key(origin), 1.0 / rate_limit)

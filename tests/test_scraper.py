@@ -11,6 +11,7 @@ from sourcelib.net.scraper import (
     ScraperFetcher,
     _form_body,
     _requested_mode,
+    config,
     requires_scraper,
     solver,
 )
@@ -160,7 +161,26 @@ class TestBrowserSolver:
         made = solver()
         assert isinstance(made, Solver)
         # Hidden first, a window only where one would be seen and only when it is needed.
-        assert made.options == {"mode": "auto"}
+        assert made.options == {"mode": "auto", "tick": True}
+
+    @pytest.mark.parametrize("given", ["0", "false", "No", " off "])
+    def test_the_box_of_a_check_is_left_alone_when_told_to(self, monkeypatch, given):
+        class Solver:
+            def __init__(self, **options):
+                self.options = options
+
+        self.install(monkeypatch, "/usr/bin/chromium", Solver)
+        monkeypatch.setenv("SOURCELIB_TICK", given)
+        assert solver().options["tick"] is False
+
+    def test_an_older_scraper_is_not_given_what_it_does_not_know(self, monkeypatch):
+        # The extra allows releases from before `tick`, and theirs would raise a TypeError.
+        class Solver:
+            def __init__(self, *, mode="auto"):
+                self.mode = mode
+
+        self.install(monkeypatch, "/usr/bin/chromium", Solver)
+        assert solver().mode == "auto"
 
     def test_a_solver_is_made_without_websockets(self, monkeypatch):
         import builtins
@@ -202,6 +222,40 @@ class TestBrowserSolver:
 
         monkeypatch.setattr(builtins, "__import__", refuse)
         assert solver() is None
+
+
+class TestTheNameItGives:
+    """A site that challenges every browser may let in a client that says what it is."""
+
+    def install(self, monkeypatch, config_class):
+        import sys
+        from types import SimpleNamespace
+
+        monkeypatch.setitem(sys.modules, "scraper", SimpleNamespace(ScraperConfig=config_class))
+        monkeypatch.setattr("sourcelib.net.scraper.solver", lambda: None)
+
+    def test_the_apps_own_name_by_default(self, monkeypatch):
+        # A definition is tried and recorded as the app will read the site.
+        self.install(monkeypatch, lambda **options: options)
+        monkeypatch.delenv("SOURCELIB_APP_NAME", raising=False)
+        assert config() == {"browser": None, "app_name": "lncrawl"}
+
+    def test_another_name_from_the_environment(self, monkeypatch):
+        self.install(monkeypatch, lambda **options: options)
+        monkeypatch.setenv("SOURCELIB_APP_NAME", " shelf-sync/2.1 ")
+        assert config()["app_name"] == "shelf-sync/2.1"
+
+    def test_an_empty_name_asks_under_none(self, monkeypatch):
+        self.install(monkeypatch, lambda **options: options)
+        monkeypatch.setenv("SOURCELIB_APP_NAME", "")
+        assert config() == {"browser": None}
+
+    def test_an_older_scraper_is_not_given_a_name(self, monkeypatch):
+        def older(*, browser=None):
+            return {"browser": browser}
+
+        self.install(monkeypatch, older)
+        assert config() == {"browser": None}
 
 
 class TestFormEncoding:

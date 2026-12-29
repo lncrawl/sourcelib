@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "lncrawl-sourcelib"
-version = "0.6.0"
+version = "0.6.1"
 description = "Interpreter for declarative light-novel source definitions, as defined by the Source Definition Format."
 readme = "README.md"
 license = { file = "LICENSE" }
@@ -43,7 +43,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-fetch = ["lncrawl-scraper>=1.12.0,<2"]
+fetch = ["lncrawl-scraper>=1.17.0,<2"]
 
 [project.scripts]
 sourcelib = "sourcelib.cli:main"
@@ -66,29 +66,22 @@ dev = [
     "jsonschema>=4.23",
 ]
 
+# [tool.uv.sources]
+# lncrawl-scraper = { path = "../scraper", editable = true }
+
 [tool.poe.tasks]
 lint = [
     { cmd = "ruff check" },
     { cmd = "ruff format --check" },
     { cmd = "pyright" },
 ]
-lint-fix = [
-    { cmd = "ruff check --fix" },
-    { cmd = "ruff format" },
-]
+lint-fix = [{ cmd = "ruff check --fix" }, { cmd = "ruff format" }]
 test = "pytest"
 cov = "pytest --cov --cov-branch --cov-report=term-missing --cov-report=xml"
 schema = "python -m sourcelib spec schema"
 
-build = [
-    { ref = "lint" },
-    { ref = "test" },
-    { cmd = "uv build" },
-]
-publish = [
-    { ref = "build" },
-    { cmd = "uv publish" },
-]
+build = [{ ref = "lint" }, { ref = "test" }, { cmd = "uv build" }]
+publish = [{ ref = "build" }, { cmd = "uv publish" }]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
