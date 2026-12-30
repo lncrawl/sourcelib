@@ -124,8 +124,8 @@ class Crawl:
             return value
         return function(value, document, ctx)
 
-    def for_chapter(self) -> Crawl:
-        """A view of this crawl for one chapter.
+    def for_chapter(self, novel_url: str = "") -> Crawl:
+        """A view of this crawl for one chapter of the novel at *novel_url*.
 
         Chapters download in parallel, so what a chapter reads and fetches must not land where
         another can see it. Everything a novel shares, hooks' state included, stays shared.
@@ -133,7 +133,7 @@ class Crawl:
         view = copy.copy(self)
         view.documents = dict(self.documents)
         view.contexts = dict(self.contexts)
-        view.vars = self.vars.for_chapter()
+        view.vars = self.vars.for_chapter(novel_url)
         view.ctx = Context(self.ctx.session, self.spec, view.vars, self.ctx.state)
         return view
 

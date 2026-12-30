@@ -18,7 +18,7 @@ def download_chapter(crawl: Crawl, novel: Novel, chapter: Chapter) -> Chapter:
     if stage.body is None and crawl.hook("chapter.body")[0] is None:
         raise CrawlError("chapter.body", "a chapter needs a body")
 
-    crawl = crawl.for_chapter()
+    crawl = crawl.for_chapter(novel.url)
     placeholders = {"novel_url": novel.url, "chapter": chapter.context()}
     crawl.contexts["chapter"] = {"origin": crawl.origin, "vars": crawl.vars, **placeholders}
 

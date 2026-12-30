@@ -46,6 +46,7 @@ class VarCache(Mapping[str, Any]):
         self._novel = _Scope()
         self._chapter = _Scope()
         self._documents: dict[str, Document] = {}
+        self._starting = threading.Lock()
 
     # -- what the vars read ----------------------------------------------------------- #
 
@@ -55,8 +56,15 @@ class VarCache(Mapping[str, Any]):
         self._novel = _Scope()
         self._chapter = _Scope()
 
-    def for_chapter(self) -> VarCache:
-        """A view for one chapter: its own chapter-scoped values, everything else shared."""
+    def for_chapter(self, novel_url: str = "") -> VarCache:
+        """A view for one chapter: its own chapter-scoped values, everything else shared.
+
+        *novel_url* starts the novel where none was read, as when an app downloads a chapter it
+        stored earlier.
+        """
+        with self._starting:
+            if novel_url and "url" not in self._documents:
+                self.begin_novel(novel_url)
         view = copy.copy(self)
         view._chapter = _Scope()
         view._documents = {k: v for k, v in self._documents.items() if k != "chapter"}

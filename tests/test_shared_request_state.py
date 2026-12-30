@@ -140,6 +140,26 @@ class TestParallelChapters:
             for chapter in pool.map(read, range(8)):
                 assert chapter.body == f"key of {chapter.url} for {chapter.url}"
 
+    def test_a_url_var_needs_no_novel_to_have_been_read(self):
+        # An app downloads a stored chapter without reading its novel again.
+        interpreter = crawl(
+            Site(lambda r: f"<p>{r['url']}</p>"),
+            vars={"book": {"on": "url", "regex": r"/story/(\d+)"}},
+            chapter={
+                "request": {"get": "{origin}/api?book={vars.book}&cid={chapter.id}"},
+                "body": {"css": "p", "pipe": ["text"]},
+            },
+        )
+        novel = Novel(url=f"{ORIGIN}/story/42", title="T")
+
+        def read(n):
+            chapter = Chapter(id=n, url=f"{ORIGIN}/c{n}", title="")
+            return interpreter.download_chapter(novel, chapter).body
+
+        with ThreadPoolExecutor(8) as pool:
+            bodies = list(pool.map(read, range(8)))
+        assert bodies == [f"{ORIGIN}/api?book=42&cid={n}" for n in range(8)]
+
 
 class TestVars:
     def test_they_read_named_pipes_and_origin(self):
