@@ -570,6 +570,10 @@ An interpreter that stops early for its own reasons SHOULD say so.
 A crawl runs `novel`, then `toc`, then `chapter` once for each chapter wanted. `search` stands alone. Each
 stage makes its request, then reads its fields from the document, or its items from every page.
 
+A chapter may also be read on its own, in a later crawl that has only the novel's URL and what the list
+gave for that chapter. An interpreter MUST support this. A chapter stage therefore SHOULD NOT use a var with
+`on: novel`, or `page` with `novel` or `toc`, since neither document is there.
+
 ### 7.2 Item lists
 
 An item list reads a repeated structure: where the rows are, and what to read from each.

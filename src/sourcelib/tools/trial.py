@@ -175,6 +175,8 @@ def run_trial(
 ) -> Trial:
     """Read the spec at *path*, crawl *url* with it, and report field by field.
 
+    The sampled chapters are read in a crawl of their own, as format section 7.1 allows.
+
     *text* is the document itself when it is not saved yet.
     """
     path = Path(path)
@@ -212,8 +214,11 @@ def run_trial(
         novel.chapters and [c.title for c in novel.chapters[:3]],
     )
 
-    for chapter in _sample(novel, sample):
-        trial.sampled.append(_try_chapter(interpreter, novel, chapter, note))
+    if wanted := _sample(novel, sample):
+        # An app downloads a chapter in a crawl that never read the novel, and knows only its URL.
+        alone = Interpreter.load(spec, fetcher, root=root, report=report)
+        for chapter in wanted:
+            trial.sampled.append(_try_chapter(alone, Novel(url=novel.url), chapter, note))
 
     trial.summary = summarise(novel, trial.sampled)
     return _settle(trial, report)

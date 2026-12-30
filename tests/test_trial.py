@@ -143,6 +143,53 @@ class TestChapterSampling:
         assert all(s["characters"] > 0 for s in run(repo, site).sampled)
 
 
+class TestChaptersAreReadAlone:
+    """An app downloads a chapter without reading its novel again, so a trial does too."""
+
+    @pytest.fixture
+    def attempt(self, repo, site):
+        def attempt(on, chapter, field=""):
+            reads = {
+                "url": '{ on: url, regex: "/novel/(\\\\w+)" }',
+                "novel": "{ on: novel, css: h1.title, pipe: [text, lower] }",
+            }[on]
+            text = SPEC_YAML.replace("chapter:\n", f"chapter:\n  request: {chapter}\n")
+            # So that the page of the novel has a body to find too.
+            text = text.replace('"#content"', '"#content, h1.title"')
+            text = text.replace("      title: { css: a }\n", f"      title: {{ css: a }}\n{field}")
+            site.pages.update(
+                {f"https://e.test/api/{v}/{n}": BODY for v in ("x", "reborn") for n in (1, 3, 5)}
+            )
+            return run(repo, site, text=f"{text}vars:\n  book: {reads}\n")
+
+        return attempt
+
+    BY_VAR = '{ get: "{origin}/api/{vars.book}/{chapter.id}" }'
+
+    def test_a_var_on_the_url_works(self, attempt):
+        assert attempt("url", self.BY_VAR).ok is True
+
+    @pytest.mark.parametrize("request_", [BY_VAR, "{ page: novel }"])
+    def test_what_only_the_novels_page_gives_is_a_failure(self, attempt, request_):
+        trial = attempt("novel", request_)
+        failed = [f for f in trial.findings if not f.ok and f.required]
+        assert trial.ok is False
+        assert [f.field for f in failed] == ["chapter.body"] * 3
+        assert all("has not been fetched yet" in f.detail for f in failed)
+
+    def test_a_row_can_carry_it_instead(self, attempt):
+        trial = attempt(
+            "novel",
+            '{ get: "{origin}/api/{chapter.book}/{chapter.id}" }',
+            '      book: { const: "{vars.book}" }\n',
+        )
+        assert trial.ok is True
+
+    def test_the_novel_is_fetched_once(self, repo, site):
+        run(repo, site)
+        assert [url for _, url in site.calls].count("https://e.test/novel/x") == 1
+
+
 class TestSearch:
     """`try-search` is the only thing in this package that reaches a search stage."""
 
