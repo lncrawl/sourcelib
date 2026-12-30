@@ -38,7 +38,7 @@ def download_chapter(crawl: Crawl, novel: Novel, chapter: Chapter) -> Chapter:
     chapter.body = stage.join.join(part for part in parts if part)
     chapter.success = bool(chapter.body)
     if not chapter.success:
-        raise CrawlError("chapter.body", "produced nothing")
+        raise CrawlError("chapter.body", "produced nothing") from crawl.cause("chapter")
     return chapter
 
 
