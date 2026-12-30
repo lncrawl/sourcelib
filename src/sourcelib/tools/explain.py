@@ -14,9 +14,11 @@ from __future__ import annotations
 
 import json as jsonlib
 import re
+from collections.abc import Iterable
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
+import soupsieve
 from bs4 import Tag
 
 from sourcelib.core.document import Document
@@ -79,14 +81,29 @@ def _snip(text: str | None) -> str:
 def selector_for(node: Tag) -> str:
     """A short, stable selector for *node*: its id if it has one, else tag plus classes."""
     node_id = node.get("id")
-    if node_id and isinstance(node_id, str) and not _looks_generated(node_id):
-        return f"{node.name}#{node_id}"
+    if isinstance(node_id, str) and _is_plain(node_id) and not _looks_generated(node_id):
+        return f"{_compound(node.name)}#{node_id}"
 
-    classes = [c for c in (node.get("class") or []) if isinstance(c, str)]
-    stable = [c for c in classes if not _looks_generated(c)][:2]
-    if stable:
-        return node.name + "".join(f".{c}" for c in stable)
-    return node.name
+    stable = [c for c in _classes(node) if _is_plain(c) and not _looks_generated(c)]
+    return _compound(node.name, stable[:2])
+
+
+def _classes(node: Tag) -> list[str]:
+    return [c for c in (node.get("class") or []) if isinstance(c, str)]
+
+
+def _is_plain(name: str) -> bool:
+    """Whether a selector can hold *name* as it is, unlike `md:flex` or `w-1/2`.
+
+    Such names are left out rather than escaped, because a backslash that is right in CSS is an
+    error in a double-quoted YAML string, where most selectors end up.
+    """
+    return bool(name) and soupsieve.escape(name) == name
+
+
+def _compound(tag: str, classes: Iterable[str] = ()) -> str:
+    """*tag* with *classes*, or `*` for a tag such as Word's `o:p`."""
+    return ".".join([tag if _is_plain(tag) else "*", *filter(_is_plain, classes)])
 
 
 def _looks_generated(value: str) -> bool:
@@ -99,10 +116,9 @@ def _looks_generated(value: str) -> bool:
     )
 
 
-def _signature(node: Tag) -> tuple[str, str]:
+def _signature(node: Tag) -> tuple[str, tuple[str, ...]]:
     """What makes two sibling rows "the same shape"."""
-    classes = tuple(sorted(c for c in (node.get("class") or []) if isinstance(c, str)))
-    return node.name, ".".join(classes)
+    return node.name, tuple(sorted(_classes(node)))
 
 
 def _metadata(document: Document) -> tuple[dict[str, str], list[str], str, str]:
@@ -155,7 +171,8 @@ def _data_scripts(document: Document) -> list[dict[str, Any]]:
 
         entry: dict[str, Any] = {}
         if script_id:
-            entry["selector"] = f"script#{script_id}"
+            plain = _is_plain(str(script_id))
+            entry["selector"] = f"script#{script_id}" if plain else f'script[id="{script_id}"]'
         elif script_type:
             entry["selector"] = f'script[type="{script_type}"]'
         else:
@@ -234,7 +251,7 @@ def _groups(document: Document) -> list[Group]:
         if len(children) < MIN_GROUP:
             continue
 
-        counts: dict[tuple[str, str], list[Tag]] = {}
+        counts: dict[tuple[str, tuple[str, ...]], list[Tag]] = {}
         for child in children:
             counts.setdefault(_signature(child), []).append(child)
 
@@ -248,7 +265,7 @@ def _groups(document: Document) -> list[Group]:
 
         first = linked[0]
         anchor = first if first.name == "a" else first.find("a", href=True)
-        row_selector = signature[0] + "".join(f".{c}" for c in signature[1].split(".") if c)
+        row_selector = _compound(*signature)
         candidates.append(
             Group(
                 selector=f"{selector_for(container)} {row_selector}".strip(),

@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- `explain` leaves out class names and ids that CSS would have to escape, such as `dark:hover:bg-gray-700`. The selectors it printed with them were not valid. Recordings stay valid.
+
 ## [0.6.4] - 2026-12-30
 
 ### Changed

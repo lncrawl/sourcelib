@@ -37,6 +37,16 @@ PAGE = """<html lang="en"><head>
 </body></html>"""
 
 
+ROW = '<a class="block p-1.5 dark:hover:bg-gray-700 transition" href="/c/{0}">Chapter {0}</a>'
+#: Built with Tailwind, whose class names mostly need an escape in a selector.
+TAILWIND = f"""<body>
+  <h1 class="md:text-4xl font-bold">Reborn</h1>
+  <div class="w-1/2 cover"><img data-src="/c.jpg"/></div>
+  <div class="dark:divide-gray-700 divide-y">{"".join(ROW.format(n) for n in range(1, 5))}</div>
+  <div class="md:flex pager"><a href="?p=1">1</a><a href="?p=9">9</a><a href="?p=2">Next</a></div>
+</body>"""
+
+
 def one(markup, selector):
     """The single element *selector* matches, for the selector-naming tests."""
     node = Document.from_html(markup).node
@@ -69,6 +79,22 @@ class TestSelectorFor:
     def test_a_generated_looking_class_is_not_offered(self, value):
         # Selecting on a bundler's hash produces a spec that breaks on the next deploy.
         assert selector_for(one(f'<li class="{value}"/>', "li")) == "li"
+
+    @pytest.mark.parametrize(
+        "value", ["dark:text-white", "w-1/2", "p-1.5", "max-w-[65ch]", "!hidden", "2xl", "a@b"]
+    )
+    def test_a_name_that_needs_an_escape_is_left_out(self, value):
+        node = one(f'<li class="{value} row odd"/>', "li")
+        assert selector_for(node) == "li.row.odd"
+        assert selector_for(one(f'<li class="{value}"/>', "li")) == "li"
+        assert selector_for(one(f'<li id="{value}" class="row"/>', "li")) == "li.row"
+
+    @pytest.mark.parametrize("value", ["btn__x--on", "-mt-4", "_a", "正文"])
+    def test_an_unusual_name_that_needs_none_is_kept(self, value):
+        assert selector_for(one(f'<li class="{value}"/>', "li")) == f"li.{value}"
+
+    def test_a_tag_that_needs_an_escape_is_any_tag(self):
+        assert selector_for(one('<o:p class="note">x</o:p>', ".note")) == "*.note"
 
 
 class TestMetadata:
@@ -111,6 +137,13 @@ class TestDataScripts:
         entry = explain(Document.from_html(page)).data_scripts[0]
         assert entry["keys"] == ["$ is an array"]
         assert entry["row_keys"] == ["id", "title"]
+
+    def test_an_id_that_needs_an_escape_is_asked_for_as_an_attribute(self):
+        # Without its id, nothing would tell this script from the others.
+        document = Document.from_html('<script id="data:rows">[{"id":1,"title":"t"}]</script>')
+        entry = explain(document).data_scripts[0]
+        assert entry["selector"] == 'script[id="data:rows"]'
+        assert document.node is not None and len(document.node.select(entry["selector"])) == 1
 
     def test_a_script_with_neither_id_nor_json_is_skipped(self):
         page = "<script>document.write('a very long line of ordinary script');</script>"
@@ -160,6 +193,34 @@ class TestGroups:
         digest = explain(Document.from_html("<html><body><h1>Only this</h1></body></html>"))
         assert digest.groups == []
         assert "No repeated structure" in format_digest(digest)
+
+
+class TestUtilityClasses:
+    @pytest.fixture
+    def document(self):
+        return Document.from_html(TAILWIND)
+
+    def test_the_row_selector_has_only_what_needs_no_escape(self, document):
+        biggest = explain(document).groups[0]
+        assert biggest.selector == "div.divide-y a.block.transition"
+        assert biggest.row_selector == "a.block.transition"
+
+    def test_every_selector_finds_what_it_describes(self, document):
+        digest = explain(document)
+        for group in digest.groups:
+            assert len(document.node.select(group.selector)) == group.rows
+        others = [*digest.headings, *digest.covers, *digest.pagination]
+        assert [entry["selector"] for entry in others] == [
+            "h1.font-bold",
+            "div.cover img",
+            "div.pager a",
+        ]
+        assert all(document.node.select(entry["selector"]) for entry in others)
+
+    def test_rows_that_differ_only_in_such_a_name_are_still_two_shapes(self):
+        rows = '<li class="md:flex"><a href="/a">a</a></li>' * 3
+        page = f'<ul>{rows}<li class="md:hidden"><a href="/b">b</a></li></ul>'
+        assert explain(Document.from_html(page)).groups[0].rows == 3
 
 
 class TestPagination:
