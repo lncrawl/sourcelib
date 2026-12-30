@@ -107,12 +107,14 @@ class Client:
         documents: MutableMapping[str, Document] | None = None,
         default_url: str | None = None,
         yields: Callable[[Document], bool] | None = None,
+        failures: list[Exception] | None = None,
     ) -> Document:
         """Perform *request* and return the document it produced.
 
         *documents* holds what earlier stages fetched. *default_url* is the stage's own address.
         *yields* decides whether an alternative in `from` produced anything, since only the
-        caller knows what "items" means for its stage.
+        caller knows what "items" means for its stage. *failures* is given the errors of the
+        alternatives that failed, also when another one was used.
         """
         documents = documents if documents is not None else {}
 
@@ -125,7 +127,9 @@ class Client:
             return documents[request.page]
 
         if request.from_:
-            return self._first_that_yields(request, context, documents, default_url, yields)
+            return self._first_that_yields(
+                request, context, documents, default_url, yields, failures
+            )
 
         if request.paginate is not None and isinstance(request.paginate.first, int):
             context = {**context, "page": request.paginate.first}
@@ -142,9 +146,10 @@ class Client:
         documents: MutableMapping[str, Document],
         default_url: str | None,
         yields: Callable[[Document], bool] | None,
+        failures: list[Exception] | None,
     ) -> Document:
         last: Document | None = None
-        problems: list[str] = []
+        failures = failures if failures is not None else []
         for alternative in request.from_:
             try:
                 document = self.fetch(alternative, context, documents, default_url)
@@ -152,10 +157,13 @@ class Client:
                     return document
                 last = document
             except Exception as error:
-                problems.append(repr(error))
+                failures.append(error)
         if last is not None:
             return last
-        raise FetchError("no alternative in `from` produced a document: " + "; ".join(problems))
+        problems = "; ".join(map(repr, failures))
+        raise FetchError(
+            f"no alternative in `from` produced a document: {problems}"
+        ) from ExceptionGroup("every alternative in `from` failed", failures)
 
     def _with_renewal(
         self,

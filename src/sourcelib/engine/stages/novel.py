@@ -78,7 +78,8 @@ def read_novel(crawl: Crawl, url: str) -> Novel:
 
     novel.title = text(_field(crawl, stage, "title", document))
     if not novel.title:
-        raise CrawlError("novel.title", "produced nothing, and a novel needs a title")
+        problem = CrawlError("novel.title", "produced nothing, and a novel needs a title")
+        raise problem from crawl.cause("novel")
 
     novel.cover_url = text(_field(crawl, stage, "cover", document))
     novel.authors = as_strings(_field(crawl, stage, "authors", document))

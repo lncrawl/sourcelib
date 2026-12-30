@@ -242,6 +242,20 @@ class TestFromAlternatives:
                 yields=has_rows,
             )
 
+    def test_the_error_keeps_what_each_alternative_failed_with(self):
+        with pytest.raises(FetchError) as caught:
+            run_request(
+                request(**{"from": [{"get": "{origin}/a"}, {"get": "{origin}/b"}]}),
+                MappingFetcher({}),
+                context_for(ORIGIN),
+            )
+        cause = caught.value.__cause__
+        assert isinstance(cause, ExceptionGroup)
+        assert [str(each).split(". ")[0] for each in cause.exceptions] == [
+            "nothing recorded for https://example.com/a",
+            "nothing recorded for https://example.com/b",
+        ]
+
     def test_without_a_yields_test_the_first_reachable_one_is_used(self):
         fetcher = MappingFetcher({"https://example.com/a": rows(0)})
         run_request(request(**{"from": [{"get": "{origin}/a"}]}), fetcher, context_for(ORIGIN))

@@ -536,3 +536,48 @@ class TestTocFromAlternatives:
         )
         novel = interpreter.read_novel("https://e.test/novel/x")
         assert [c.title for c in novel.chapters] == ["Ch 1", "Ch 2", "Ch 3"]
+
+
+class TestWhyAStageCameOutEmpty:
+    """An alternative that was refused is the reason when the one used in its place has nothing.
+
+    A theme keeps its chapter list behind an endpoint, and its novel page always answers. A refusal
+    of the endpoint then read as "matched no chapters", which looks like a broken spec.
+    """
+
+    ROWS = {"css": "li.none", "fields": {"title": {}, "url": {"css": "a", "attr": "href"}}}
+
+    def cause_of(self, run):
+        with pytest.raises(CrawlError) as caught:
+            run()
+        return caught.value.__cause__
+
+    def test_the_chapter_list(self, site):
+        request = {"from": [{"page": "novel"}, {"get": "{origin}/ajax"}]}
+        interpreter = Interpreter(spec(toc={"request": request, "items": self.ROWS}), site)
+        cause = self.cause_of(lambda: interpreter.read_novel("https://e.test/novel/x"))
+        assert isinstance(cause, ExceptionGroup)
+        assert ["https://e.test/ajax" in str(each) for each in cause.exceptions] == [True]
+
+    def test_a_chapter(self, site):
+        site.pages["https://e.test/print"] = "<html><body></body></html>"
+        request = {"from": [{"get": "{origin}/gone"}, {"get": "{origin}/print"}]}
+        chapter = {"request": request, "body": {"css": "#content"}}
+        interpreter = Interpreter(spec(chapter=chapter), site)
+        novel = interpreter.read_novel("https://e.test/novel/x")
+        cause = self.cause_of(lambda: interpreter.download_chapter(novel, novel.chapters[0]))
+        assert isinstance(cause, ExceptionGroup)
+        assert ["https://e.test/gone" in str(each) for each in cause.exceptions] == [True]
+
+    def test_the_title(self, site):
+        site.pages["https://e.test/blank"] = "<html><body></body></html>"
+        request = {"from": [{"get": "{origin}/gone"}, {"get": "{origin}/blank"}]}
+        interpreter = Interpreter(spec(novel={"request": request, "title": {"css": "h1"}}), site)
+        cause = self.cause_of(lambda: interpreter.read_novel("https://e.test/novel/x"))
+        assert isinstance(cause, ExceptionGroup)
+
+    def test_nothing_was_refused(self, site):
+        interpreter = Interpreter(
+            spec(toc={"request": {"page": "novel"}, "items": self.ROWS}), site
+        )
+        assert self.cause_of(lambda: interpreter.read_novel("https://e.test/novel/x")) is None

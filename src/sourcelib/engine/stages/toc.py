@@ -49,7 +49,7 @@ def read_toc(crawl: Crawl, novel: Novel, url: str) -> None:
         rows.extend(page_rows)
 
     if not rows:
-        raise CrawlError("toc.items", "matched no chapters")
+        raise CrawlError("toc.items", "matched no chapters") from crawl.cause("toc")
 
     hooked = _hooked_volumes(crawl, document)
     if hooked:
@@ -100,7 +100,7 @@ def _hooked_toc(crawl: Crawl, novel: Novel, url: str, stage: Any) -> None:
 
     rows = [Row(dict(entry)) for entry in produced or []]
     if not rows:
-        raise CrawlError("toc.items", "the hook produced no chapters")
+        raise CrawlError("toc.items", "the hook produced no chapters") from crawl.cause("toc")
 
     titles = _hooked_volumes(crawl, document)
     if not titles:

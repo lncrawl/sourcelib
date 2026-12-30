@@ -60,6 +60,8 @@ class Crawl:
         self.report = report or Report()
         self.origin = origin_of(str(spec.base_url or ""))
         self.documents: dict[str, Document] = {}
+        #: What the alternatives of each stage's `from` failed with.
+        self.failures: dict[str, list[Exception]] = {}
         #: What each stage's request rendered against, which its fields' `const`s share.
         self.contexts: dict[str, dict[str, Any]] = {}
         self.hooks = dict(hooks or {})
@@ -132,6 +134,7 @@ class Crawl:
         """
         view = copy.copy(self)
         view.documents = dict(self.documents)
+        view.failures = dict(self.failures)
         view.contexts = dict(self.contexts)
         view.vars = self.vars.for_chapter(novel_url)
         view.ctx = Context(self.ctx.session, self.spec, view.vars, self.ctx.state)
@@ -154,6 +157,7 @@ class Crawl:
         """Perform a stage's request and remember what it produced."""
         context = {"origin": self.origin, "vars": self.vars, **placeholders}
         self.contexts[stage] = context
+        failures = self.failures[stage] = []
 
         function, hook_ctx = self.hook(f"{stage}.request")
         if function is not None:
@@ -163,11 +167,20 @@ class Crawl:
             document = function(default_url or placeholders.get("query", ""), hook_ctx)
         else:
             document = self.client.fetch(
-                request or Request(), context, self.documents, default_url, yields
+                request or Request(), context, self.documents, default_url, yields, failures
             )
         self.documents[stage] = document
         self.vars.offer(stage, document)
         return document
+
+    def cause(self, stage: str) -> ExceptionGroup | None:
+        """Why alternatives of a stage failed, for the error of one that came out empty.
+
+        The page that was used in their place has no list, and the refusal of the others is then
+        the reason worth knowing.
+        """
+        failures = self.failures.get(stage)
+        return ExceptionGroup("alternatives in `from` failed", failures) if failures else None
 
     def pages(
         self,
