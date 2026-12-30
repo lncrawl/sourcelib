@@ -110,6 +110,50 @@ class TestResolveFile:
         assert spec.language == "en"
         assert spec.parser == "html.parser"
 
+    def three_levels(self, repo, top, middle, leaf):
+        repo.write("base/top.yaml", f"spec: 1\n{top}")
+        repo.write("base/theme.yaml", f"spec: 1\nextends: base/top.yaml\n{middle}")
+        return resolve_file(
+            repo.write(
+                "specs/site.example.yaml",
+                "spec: 1\nbase_url: https://site.example/\n"
+                f"extends: base/theme.yaml\nnovel: {{}}\n{leaf}",
+            ),
+            root=repo,
+        )
+
+    def test_a_null_deletes_what_two_ancestors_set(self, repo):
+        # Only the nearest ancestor used to lose the key, and the value of the other came back.
+        spec = self.three_levels(
+            repo,
+            top="toc: { request: { get: '{origin}/a', paginate: { last: 3, url: '{origin}/a' } } }\n",
+            middle="toc: { request: { get: '{origin}/b', paginate: { url: '{origin}/b' } } }\n",
+            leaf="toc: { request: { get: null, paginate: null, page: novel } }\n",
+        )
+        assert spec.toc and spec.toc.request
+        assert spec.toc.request.model_dump(exclude_defaults=True) == {"page": "novel"}
+
+    def test_a_key_deleted_halfway_starts_over_below(self, repo):
+        spec = self.three_levels(
+            repo,
+            top="pipes: { a: [trim] }\nchapter: { body: { css: .a, all: true } }\n",
+            middle="pipes: { a: null }\nchapter: { body: null }\n",
+            leaf="chapter: { body: { css: .c } }\n",
+        )
+        assert spec.pipes == {}
+        assert spec.chapter and spec.chapter.body
+        assert spec.chapter.body.model_dump(exclude_defaults=True) == {"css": ".c"}
+
+    def test_fallback_keeps_its_order_over_three_levels(self, repo):
+        spec = self.three_levels(
+            repo,
+            top="chapter: { body: { css: .a, fallback: [{ css: .top }] } }\n",
+            middle="chapter: { body: { fallback: [{ css: .middle }] } }\n",
+            leaf="chapter: { body: { fallback: [{ css: .leaf }] } }\n",
+        )
+        assert spec.chapter and spec.chapter.body
+        assert [f.css for f in spec.chapter.body.fallback] == [".leaf", ".middle", ".top"]
+
     def test_a_missing_parent_is_reported(self, repo):
         leaf = repo.write(
             "specs/site.example.yaml",

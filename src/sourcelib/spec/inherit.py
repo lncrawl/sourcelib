@@ -70,11 +70,11 @@ def resolve_document(
     *root* is the repository root, required only when the document extends another.
     """
     chain: list[str] = [str(origin) if origin else "<document>"]
-    merged = document
+    lineage = [document]
     seen = {origin.resolve()} if origin else set()
 
-    while merged.get("extends"):
-        reference = merged["extends"]
+    while lineage[-1].get("extends"):
+        reference = lineage[-1]["extends"]
         if root is None:
             raise ResolveError(f"cannot resolve extends {reference!r} without a repository root")
 
@@ -92,11 +92,14 @@ def resolve_document(
         reason = too_new(parent.get("spec"))
         if reason:
             raise ResolveError(f"{reference}: {reason}")
-        # The child's own extends is consumed, and the parent's takes its place so the
-        # chain keeps walking upward.
-        child = {k: v for k, v in merged.items() if k != "extends"}
-        merged = merge(parent, child)
+        lineage.append(parent)
 
+    # From the root down. Merging upward from the child spends a null on the nearest ancestor that
+    # sets the key, and the value of the one above it comes back.
+    merged = lineage.pop()
+    while lineage:
+        child = {k: v for k, v in lineage.pop().items() if k != "extends"}
+        merged = merge(merged, child)
     return merged
 
 

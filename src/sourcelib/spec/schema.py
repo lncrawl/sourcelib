@@ -43,6 +43,9 @@ def _allow_deletion(schema: dict[str, Any]) -> None:
     Without this, the one mechanism the format has for removing an inherited key was
     unrepresentable in the schema for any field whose type was not already optional, so a correct
     spec failed CI. `spec` is exempt: deleting the version a document declares is never meaningful.
+
+    The names in a mapping such as `fields` or `hooks` are merged the same way, so they are keys to
+    delete too.
     """
     for definition in [schema, *schema.get("$defs", {}).values()]:
         properties = definition.get("properties")
@@ -51,6 +54,10 @@ def _allow_deletion(schema: dict[str, Any]) -> None:
         for name, entry in properties.items():
             if not isinstance(entry, dict) or name == "spec":
                 continue
+            for shape in [entry, *entry.get("anyOf", [])]:
+                held = shape.get("additionalProperties")
+                if isinstance(held, dict):
+                    shape["additionalProperties"] = {"anyOf": [held, {"type": "null"}]}
             if entry.get("type") == "null" or {"type": "null"} in entry.get("anyOf", []):
                 continue
             kept = {k: entry.pop(k) for k in ("title", "description", "default") if k in entry}
@@ -125,7 +132,9 @@ def _add_vocabulary(schema: dict[str, Any]) -> None:
     schema["properties"]["parser"]["examples"] = ["lxml", "html.parser"]
     for shape in schema["properties"]["hooks"]["anyOf"][0]["anyOf"]:
         if shape["type"] == "object":
-            shape["properties"] = {point: {"type": "string"} for point in sorted(hook_points())}
+            shape["properties"] = {
+                point: shape["additionalProperties"] for point in sorted(hook_points())
+            }
 
     for name, definition in schema["$defs"].items():
         properties = definition.get("properties", {})

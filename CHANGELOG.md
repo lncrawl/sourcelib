@@ -9,6 +9,11 @@ All notable changes to this project are documented here. The format is based on 
 - `run try`, `run record` and `new` read their sample chapters in a crawl that has not read the novel, as an app does. A spec whose chapter needs the novel's page or the list's now fails there. Recordings stay valid.
 - The format says what a chapter that is read on its own can use (section 7.1).
 
+### Fixed
+
+- A `null` deletes an inherited key however many ancestors set it. Only the nearest one used to lose it, and the value of the one above came back. No published definition resolves differently, so recordings stay valid.
+- The JSON Schema accepts `null` for a name in a mapping, such as `fields: { volume: null }`, as the format says. A definitions repository has to generate its copy again.
+
 ## [0.6.3] - 2026-12-30
 
 ### Fixed

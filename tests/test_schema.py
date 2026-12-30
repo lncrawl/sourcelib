@@ -126,6 +126,33 @@ class TestDeletionIsRepresentable:
         }
         jsonschema.Draft202012Validator(build()).validate(document)
 
+    @pytest.mark.parametrize(
+        "part",
+        [
+            {"headers": {"Referer": None}},
+            {"vars": {"slug": None}},
+            {"pipes": {"clean_body": None}},
+            {"hooks": {"novel.cover": None}},
+            {"toc": {"items": {"fields": {"volume": None}}}},
+            {"toc": {"items": {"fields": {"date": None}}}},
+            {"search": {"request": {"payload": {"searchkey": None}, "headers": {"Referer": None}}}},
+        ],
+        ids=lambda part: next(iter(part)),
+    )
+    def test_a_document_deleting_one_name_of_a_mapping_validates(self, part):
+        jsonschema = pytest.importorskip("jsonschema")
+        jsonschema.Draft202012Validator(build()).validate({"spec": 1, **part})
+
+    def test_a_name_of_a_mapping_still_takes_only_its_own_type(self):
+        jsonschema = pytest.importorskip("jsonschema")
+        validator = jsonschema.Draft202012Validator(build())
+        for part in (
+            {"hooks": {"novel.cover": 1}},
+            {"headers": {"Referer": 1}},
+            {"vars": {"a": 1}},
+        ):
+            assert not validator.is_valid({"spec": 1, **part}), part
+
 
 class TestVocabulary:
     """What an editor can only suggest because the schema spells it out."""
