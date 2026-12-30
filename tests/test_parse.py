@@ -3,6 +3,7 @@
 import pytest
 import yaml
 
+from sourcelib.spec import parse
 from sourcelib.spec.parse import parse_yaml
 
 
@@ -66,6 +67,66 @@ class TestAliases:
     def test_nesting_past_what_can_be_read_is_refused(self):
         with pytest.raises(ValueError, match="nested too deeply"):
             parse_yaml("a: " + "[" * 5000 + "]" * 5000)
+
+
+def _outcome(text):
+    try:
+        return repr(parse_yaml(text))
+    except (yaml.YAMLError, ValueError, TypeError) as error:
+        return f"{type(error).__name__}: {error}"
+
+
+class TestTwoScanners:
+    """PyYAML's scanner in C reads some texts that the one in Python refuses, and the other way."""
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "a: b\tc",
+            "a: [b\t]",
+            "a: { b: c? d }",
+            "a: { b? c: d }",
+            "a: { b 'c? d': e }",
+            "a: { b\n  'c? d': e }",
+            "a: { b- 'c? d': e }",
+            "a: !",
+            "a: |#",
+            "a: >-# b",
+            "a: 1\n\ufeffb: 2",
+            "a: { b:,'c' }",
+            "? a\n: b",
+            "a: it's { b: 'c? d' }",
+            "a: 1\nb: 2\na: 3\n",
+            "a: { b: c",
+            "a: \x07",
+        ],
+    )
+    def test_a_text_reads_the_same_without_the_one_in_c(self, text, monkeypatch):
+        with_both = _outcome(text)
+        monkeypatch.setattr(parse, "_FastLoader", None)
+        assert with_both == _outcome(text)
+
+    @pytest.mark.parametrize("depth", [40, 60, 300, 900, 5000])
+    @pytest.mark.parametrize(("start", "end"), [("[", "]"), ("{a: ", "}")])
+    def test_nesting_is_refused_at_the_same_depth(self, depth, start, end, monkeypatch):
+        text = "a: " + start * depth + "1" + end * depth
+        with_both = _outcome(text)
+        monkeypatch.setattr(parse, "_FastLoader", None)
+        assert with_both == _outcome(text)
+        assert depth < 900 or "nested too deeply" in with_both
+
+    @pytest.mark.skipif(parse._FastLoader is None, reason="PyYAML was built without libyaml")
+    def test_a_usual_spec_is_read_by_the_one_in_c(self, monkeypatch):
+        # Every other test passes without it, only ten times slower.
+        monkeypatch.setattr(parse, "_StrictLoader", None)
+        text = """
+# What a site's spec looks like?
+spec: 1
+base_url: https://example.com/
+novel:
+  title: { css: "h1", pipe: [{ regex: { pattern: '(?i)^it''s (.+?)!$' } }] }
+"""
+        assert parse_yaml(text)["novel"]["title"]["css"] == "h1"
 
 
 class TestShape:
