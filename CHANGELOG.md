@@ -8,6 +8,12 @@ All notable changes to this project are documented here. The format is based on 
 
 - `Guesser` in `engine.guess` reads a site that no spec describes, by the shape of its pages, and says how sure it is of the chapter list. The crawler had this before.
 - `UndescribedFetcher`, a `ScraperFetcher` for such a site. It takes the encoding a page names in its markup, and gives a browser 45 seconds. Specs are read as before.
+- `Release` in `release` installs a published release of the definitions, and says whether the copy is whole. The crawler had this before.
+- `LayeredRepository` reads bases that an application keeps itself, and texts that are not saved yet, by the same rules for `extends`.
+
+### Fixed
+
+- `extends` with a list or the name of a folder is reported as a problem of the spec. It ended in a `TypeError` or an error of the file system.
 
 ## [0.6.8] - 2026-12-31
 

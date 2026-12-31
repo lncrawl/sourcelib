@@ -78,7 +78,8 @@ module to `RANKS` there or its test fails.
 | 1    | `spec/`         | `model`, `parse` (YAML 1.2), `inherit` (`extends`), `validate`, `schema`, `lines`, `layout` |
 | 2    | `extract.py`    | The extractor engine and the evaluation order                      |
 | 2    | `items.py`      | Row reading, volume assignment, sorting                            |
-| 2    | `repository.py` | A definitions checkout: the folders, the registry, a host's pace   |
+| 2    | `repository.py` | A definitions checkout: the folders, the registry, a host's pace, and `LayeredRepository` for an application with bases of its own |
+| 2    | `release.py`    | A published release, and the copy of it that a client keeps        |
 | 3    | `net/`          | `protocol` (the Fetcher seam), `client` (every request and its later pages), `wrappers`, `scraper` |
 | 4    | `engine/`       | `crawl` (per-crawl state), `stages/` one per stage, `interpreter`, `hooks`, `vars`, `report`, and `guess` for a site without a spec |
 | 5    | `tools/`        | `trial`, `draft` (a spec from a link), `explain`, `fixtures`, and `render` for the readable forms |

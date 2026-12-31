@@ -76,11 +76,17 @@ Clients poll a manifest to learn what changed. It is generated when publishing a
   when its digest differs.
 - `rev` changes when any entry does and otherwise stays the same.
 - `extends` and `hooks` are there only where the spec has them.
+- An entry in `specs` or `disabled` MAY have `updated`: when the file last changed, in UNIX seconds.
 - Hooks are listed by path. Every Python file under `hooks/` MUST be listed, `hooks/lib/` included, or a
   client would install a hook without what it imports.
 
 A client resolves specs itself. When a digest changes it MUST fetch that file again, and it MUST have
 every base and hook its specs need, including what those hooks import.
+
+A release is also published as one archive, `sources.zip`, and `VERSION` beside it holds the tag. The archive
+has `VERSION`, `manifest.json` and every file that the manifest lists outside `disabled`. A client that
+installs it MUST compare each file with its digest before writing any, and MUST refuse a path that is not in
+`specs/`, `base/` or `hooks/`.
 
 ## 6. Versions
 

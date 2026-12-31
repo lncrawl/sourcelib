@@ -7,6 +7,7 @@ spec exist: on its own it declares no stages and would fail the requirements in 
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -14,10 +15,23 @@ from sourcelib.spec.layout import EXTENDABLE
 from sourcelib.spec.model import SourceSpec, too_new
 from sourcelib.spec.parse import parse_yaml
 
-__all__ = ["MAX_DEPTH", "ResolveError", "merge", "resolve_document", "resolve_file"]
+__all__ = [
+    "MAX_DEPTH",
+    "Finder",
+    "ResolveError",
+    "document_name",
+    "merge",
+    "merge_ancestors",
+    "resolve_document",
+    "resolve_file",
+]
 
 #: Format section 3.6 requires a limit and asks for at least this.
 MAX_DEPTH = 8
+
+#: Gives the name and the content of the document that an `extends` names. A cycle is recognised by
+#: the names.
+Finder = Callable[[str], tuple[str, dict[str, Any]]]
 
 
 class ResolveError(Exception):
@@ -46,18 +60,49 @@ def merge(parent: dict[str, Any], child: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-def _repo_path(root: Path, reference: str) -> Path:
+def document_name(root: Path, reference: str) -> str:
+    """The path from *root*, such as `base/x.yaml`, of the document that *reference* names."""
+    root = root.resolve()
     target = (root / reference).resolve()
     # A spec must not be able to read outside the repository (format section 11).
-    if not target.is_relative_to(root.resolve()):
+    if not target.is_relative_to(root):
         raise ResolveError(f"extends {reference!r} escapes the repository")
-    if not target.exists():
-        raise ResolveError(f"extends {reference!r} does not exist")
-    parts = target.relative_to(root.resolve()).parts
-    if not parts or parts[0] not in EXTENDABLE:
+    parts = target.relative_to(root).parts
+    if len(parts) < 2 or parts[0] not in EXTENDABLE:
         allowed = " or ".join(f"{name}/" for name in EXTENDABLE)
         raise ResolveError(f"extends {reference!r} must name a document in {allowed}")
-    return target
+    return "/".join(parts)
+
+
+def merge_ancestors(document: dict[str, Any], name: str, find: Finder) -> dict[str, Any]:
+    """Merge *document*, which is called *name*, with everything it extends."""
+    chain = [name]
+    lineage = [document]
+    while lineage[-1].get("extends"):
+        reference = lineage[-1]["extends"]
+        if not isinstance(reference, str):
+            raise ResolveError("extends must name one document")
+
+        found, parent = find(reference)
+        if found in chain:
+            raise ResolveError(f"extends forms a cycle: {' -> '.join(chain)} -> {found}")
+        chain.append(found)
+        if len(chain) - 1 > MAX_DEPTH:
+            raise ResolveError(f"extends chain deeper than {MAX_DEPTH}: {' -> '.join(chain)}")
+
+        # Here, because the child's own `spec` replaces it below and nothing would see it again.
+        reason = too_new(parent.get("spec"))
+        if reason:
+            raise ResolveError(f"{found}: {reason}")
+        lineage.append(parent)
+
+    # From the root down. Merging upward from the child spends a null on the nearest ancestor that
+    # sets the key, and the value of the one above it comes back.
+    merged = lineage.pop()
+    while lineage:
+        child = {k: v for k, v in lineage.pop().items() if k != "extends"}
+        merged = merge(merged, child)
+    return merged
 
 
 def resolve_document(
@@ -69,38 +114,22 @@ def resolve_document(
 
     *root* is the repository root, required only when the document extends another.
     """
-    chain: list[str] = [str(origin) if origin else "<document>"]
-    lineage = [document]
-    seen = {origin.resolve()} if origin else set()
 
-    while lineage[-1].get("extends"):
-        reference = lineage[-1]["extends"]
+    def find(reference: str) -> tuple[str, dict[str, Any]]:
         if root is None:
             raise ResolveError(f"cannot resolve extends {reference!r} without a repository root")
+        name = document_name(Path(root), reference)
+        file = Path(root) / name
+        if not file.is_file():
+            raise ResolveError(f"extends {reference!r} does not exist")
+        return name, parse_yaml(file.read_text(encoding="utf-8"))
 
-        parent_path = _repo_path(Path(root), reference)
-        if parent_path in seen:
-            raise ResolveError(f"extends forms a cycle: {' -> '.join(chain)} -> {reference}")
-        seen.add(parent_path)
-        chain.append(reference)
-
-        if len(chain) - 1 > MAX_DEPTH:
-            raise ResolveError(f"extends chain deeper than {MAX_DEPTH}: {' -> '.join(chain)}")
-
-        parent = parse_yaml(parent_path.read_text(encoding="utf-8"))
-        # Here, because the child's own `spec` replaces it below and nothing would see it again.
-        reason = too_new(parent.get("spec"))
-        if reason:
-            raise ResolveError(f"{reference}: {reason}")
-        lineage.append(parent)
-
-    # From the root down. Merging upward from the child spends a null on the nearest ancestor that
-    # sets the key, and the value of the one above it comes back.
-    merged = lineage.pop()
-    while lineage:
-        child = {k: v for k, v in lineage.pop().items() if k != "extends"}
-        merged = merge(merged, child)
-    return merged
+    name = str(origin) if origin else "<document>"
+    if origin and root and document.get("extends"):
+        place, top = origin.resolve(), Path(root).resolve()
+        if place.is_relative_to(top):
+            name = place.relative_to(top).as_posix()
+    return merge_ancestors(document, name, find)
 
 
 def resolve_file(path: Path, root: Path | None = None) -> SourceSpec:

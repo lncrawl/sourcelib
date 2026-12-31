@@ -21,6 +21,7 @@ RANKS: dict[str, int] = {
     "spec": 1,
     "extract": 2,
     "items": 2,
+    "release": 2,
     "repository": 2,
     "net": 3,
     "engine": 4,

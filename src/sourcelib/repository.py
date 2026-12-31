@@ -6,7 +6,7 @@ host declares, was derived only inside a single command.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -15,13 +15,25 @@ from pydantic import ValidationError
 
 from sourcelib.core.urls import normalise_host, origin_of
 from sourcelib.spec import SourceSpec
-from sourcelib.spec.inherit import ResolveError, resolve_document
+from sourcelib.spec.inherit import (
+    ResolveError,
+    document_name,
+    merge_ancestors,
+    resolve_document,
+)
 from sourcelib.spec.layout import CONCRETE, FIXTURES, FOLDERS, root_of
 from sourcelib.spec.lines import line_map, locate
 from sourcelib.spec.parse import parse_yaml
 from sourcelib.spec.validate import Problem, check_resolved
 
-__all__ = ["Entry", "Pace", "Registry", "Repository", "normalise_host"]
+__all__ = [
+    "Entry",
+    "LayeredRepository",
+    "Pace",
+    "Registry",
+    "Repository",
+    "normalise_host",
+]
 
 
 class Pace:
@@ -167,7 +179,67 @@ class Repository:
         return Registry.load(self, strict=strict)
 
     def __repr__(self) -> str:  # pragma: no cover
-        return f"Repository({str(self.root)!r})"
+        return f"{type(self).__name__}({str(self.root)!r})"
+
+
+class LayeredRepository(Repository):
+    """A repository in which an application reads some documents from elsewhere.
+
+    A document that others extend is read once, because hundreds of specs share a few bases. So this
+    is made anew for each use and never kept.
+    """
+
+    __slots__ = ("_parents", "drafts", "local", "texts", "used")
+
+    def __init__(
+        self,
+        root: Path,
+        local: Path | None = None,
+        drafts: Mapping[str, str] | None = None,
+        texts: Mapping[str, str] | None = None,
+    ) -> None:
+        super().__init__(root)
+        #: A folder with a `base/` of its own. What is in there is read before the published base.
+        self.local = Path(local) if local else None
+        #: Texts that are not saved yet, by the name each would have, such as `base/x.yaml`. These
+        #: come before everything else.
+        self.drafts = drafts or {}
+        #: Texts of the files under the root, by name, which are then not opened.
+        self.texts = texts or {}
+        #: The name of every document that something read through this was found to extend.
+        self.used: set[str] = set()
+        self._parents: dict[str, tuple[str, dict[str, Any]]] = {}
+
+    def raw(self, path: Path, text: str | None = None) -> dict:
+        path = Path(path)
+        if text is None:
+            text = path.read_text(encoding="utf-8")
+        # By its folder and file, because a copy that the application keeps is not under the root.
+        name = f"{path.parent.name}/{path.name}"
+        return merge_ancestors(parse_yaml(text), name, self._find)
+
+    def _find(self, reference: str) -> tuple[str, dict[str, Any]]:
+        if reference not in self._parents:
+            name, text = self._read(reference)
+            self._parents[reference] = name, parse_yaml(text)
+            self.used.add(name)
+        return self._parents[reference]
+
+    def _read(self, reference: str) -> tuple[str, str]:
+        # A name that is known needs no look at the disk, which counts when reading hundreds.
+        known = reference in self.drafts or reference in self.texts
+        name = reference if known else document_name(self.root, reference)
+        if name in self.drafts:
+            return name, self.drafts[name]
+        own = self.local / name if self.local and name.startswith("base/") else None
+        if own is not None and own.is_file():
+            return name, own.read_text(encoding="utf-8")
+        if name in self.texts:
+            return name, self.texts[name]
+        file = self.root / name
+        if not file.is_file():
+            raise ResolveError(f"extends {reference!r} does not exist")
+        return name, file.read_text(encoding="utf-8")
 
 
 class Registry:

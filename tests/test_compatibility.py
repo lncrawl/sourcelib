@@ -13,11 +13,13 @@ import pytest
 
 from sourcelib.core.template import FILTERS, STAGES, allowed_roots
 from sourcelib.core.transform import REGISTRY, needs_argument
-from sourcelib.engine.hooks import Context
+from sourcelib.engine.guess import Guesser
+from sourcelib.engine.hooks import Context, HookRegistry
 from sourcelib.engine.interpreter import Interpreter
 from sourcelib.models import Chapter, Novel, SearchResult, Volume
-from sourcelib.net.scraper import ScraperFetcher, describe_failure
-from sourcelib.repository import Entry, Registry, Repository, normalise_host
+from sourcelib.net.scraper import ScraperFetcher, UndescribedFetcher, describe_failure
+from sourcelib.release import Installed, Release
+from sourcelib.repository import Entry, LayeredRepository, Registry, Repository, normalise_host
 from sourcelib.spec.model import SourceSpec, hook_points
 from sourcelib.spec.schema import build
 from sourcelib.spec.validate import Problem, capabilities
@@ -110,7 +112,13 @@ CALLS = [
     (Interpreter.search, ["self", "query"], []),
     (Interpreter.read_novel, ["self", "url"], []),
     (Interpreter.download_chapter, ["self", "novel", "chapter"], []),
+    (Guesser, ["fetcher"], []),
+    (Guesser.read_novel, ["self", "url"], []),
+    (Guesser.download_chapter, ["self", "novel", "chapter"], []),
+    (HookRegistry, ["root"], []),
+    (HookRegistry.load, ["self", "reference"], []),
     (ScraperFetcher, [], ["session"]),
+    (UndescribedFetcher, ["session"], []),
     (describe_failure, ["error", "url"], []),
     (Registry.load, ["root"], []),
     (Repository, ["root"], []),
@@ -118,6 +126,9 @@ CALLS = [
     (Repository.raw, ["self", "path"], []),
     (Repository.read, ["self", "path", "text"], []),
     (Repository.problems, ["self", "path", "text"], []),
+    (LayeredRepository, ["root", "local", "drafts", "texts"], []),
+    (Release, ["root"], []),
+    (Release.install, ["self", "archive"], []),
     (normalise_host, ["url"], []),
     (capabilities, ["spec", "bound"], []),
     (build, [], []),
@@ -139,6 +150,9 @@ READS = [
     (SearchResult(title="", url=""), "title url info extras"),
     (Problem("", ""), "field message line"),
     (Registry(Repository(Path())), "served problems"),
+    (LayeredRepository(Path()), "used"),
+    (Release(Path()), "tag installed_at is_whole texts disabled dates"),
+    (Installed("", 0, 0, False), "tag updated removed changed"),
     (Entry("", Path(), True, SourceSpec(spec=1)), "host path spec"),
     (Draft(host="", url="", text=""), "host url to_dict"),
     (Context(None, None, {}), "session spec vars state key"),

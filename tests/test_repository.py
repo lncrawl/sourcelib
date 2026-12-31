@@ -4,7 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from sourcelib.repository import Repository
+from sourcelib.repository import LayeredRepository, Repository
+from sourcelib.spec.inherit import MAX_DEPTH, ResolveError
 
 BASE = "spec: 1\nrate_limit: 0.5\nbase_url: https://paced.example/\n"
 CHILD = "spec: 1\nbase_url: https://paced.example/\nextends: base/engine.yaml\n"
@@ -139,3 +140,111 @@ class TestProblems:
     @pytest.mark.parametrize("text", ["", "just words", "- a\n- b\n"])
     def test_something_that_is_not_a_spec_never_raises(self, problems, text):
         assert problems(text)
+
+
+class TestLayers:
+    """Documents that an application reads from elsewhere than the published ones."""
+
+    @pytest.fixture
+    def local(self, tmp_path_factory):
+        folder = tmp_path_factory.mktemp("local")
+        for name in ("specs", "base"):
+            (folder / name).mkdir()
+        return folder
+
+    @pytest.fixture
+    def spec(self, repo):
+        return repo / "specs" / "paced.example.yaml"
+
+    def test_without_layers_it_reads_what_the_repository_does(self, repo):
+        plain, layered = Repository(repo), LayeredRepository(repo)
+        for path in plain.documents():
+            assert layered.raw(path) == plain.raw(path)
+
+    def test_a_base_of_its_own_comes_before_the_published_one(self, repo, local, spec):
+        (local / "base" / "engine.yaml").write_text("spec: 1\nrate_limit: 7\n", encoding="utf-8")
+        texts = {"base/engine.yaml": BASE}
+        assert LayeredRepository(repo, local).read(spec).rate_limit == 7
+        assert LayeredRepository(repo, local, texts=texts).read(spec).rate_limit == 7
+        assert Repository(repo).read(spec).rate_limit == 0.5
+
+    def test_a_base_that_is_only_kept_here_can_be_extended(self, repo, local):
+        (local / "base" / "mine.yaml").write_text("spec: 1\nrate_limit: 7\n", encoding="utf-8")
+        text = CHILD.replace("engine", "mine")
+        path = repo / "specs" / "paced.example.yaml"
+        assert LayeredRepository(repo, local).read(path, text).rate_limit == 7
+
+    def test_a_spec_of_its_own_is_not_what_others_extend(self, repo, local):
+        (local / "specs" / "plain.example.yaml").write_text(
+            PLAIN + "rate_limit: 7\n", encoding="utf-8"
+        )
+        text = CHILD.replace("base/engine", "specs/plain.example")
+        path = repo / "specs" / "paced.example.yaml"
+        assert LayeredRepository(repo, local).read(path, text).rate_limit == 3.0
+
+    def test_a_draft_comes_before_both(self, repo, local, spec):
+        (local / "base" / "engine.yaml").write_text("spec: 1\nrate_limit: 7\n", encoding="utf-8")
+        drafts = {"base/engine.yaml": "spec: 1\nrate_limit: 9\n"}
+        assert LayeredRepository(repo, local, drafts).read(spec).rate_limit == 9
+
+    def test_a_text_that_is_known_is_not_read_again(self, repo, spec):
+        (repo / "base" / "engine.yaml").unlink()
+        layered = LayeredRepository(repo, texts={"base/engine.yaml": "spec: 1\nrate_limit: 4\n"})
+        assert layered.read(spec).rate_limit == 4
+
+    def test_it_says_what_was_extended(self, repo, spec):
+        layered = LayeredRepository(repo)
+        layered.read(repo / "specs" / "plain.example.yaml")
+        assert layered.used == set()
+        layered.read(spec)
+        assert layered.used == {"base/engine.yaml"}
+
+    def test_a_base_that_many_extend_is_not_changed_by_one(self, repo, spec):
+        layered = LayeredRepository(repo)
+        text = CHILD + "rate_limit: 8\nextends_nothing_else: null\n"
+        assert layered.raw(spec, text)["rate_limit"] == 8
+        assert layered.raw(spec)["rate_limit"] == 0.5
+
+    @pytest.mark.parametrize(
+        ("reference", "match"),
+        [
+            ("base/absent.yaml", "does not exist"),
+            ("../base/engine.yaml", "escapes the repository"),
+            ("disabled/engine.yaml", "must name a document in"),
+            ("base", "must name a document in"),
+            ("[base/engine.yaml]", "must name one document"),
+            ("specs/paced.example.yaml", "cycle"),
+        ],
+    )
+    def test_the_rules_are_those_of_the_repository(self, repo, spec, reference, match):
+        text = CHILD.replace("base/engine.yaml", reference)
+        for kind in (Repository, LayeredRepository):
+            with pytest.raises(ResolveError, match=match):
+                kind(repo).raw(spec, text)
+            assert [p.field for p in kind(repo).problems(spec, text)] == ["extends"]
+
+    def test_a_base_of_a_newer_version_is_refused(self, repo, local, spec):
+        (local / "base" / "engine.yaml").write_text("spec: 2\n", encoding="utf-8")
+        with pytest.raises(ResolveError, match=r"base/engine\.yaml: version 2 needs a newer"):
+            LayeredRepository(repo, local).raw(spec)
+
+    def test_a_copy_outside_the_repository_is_in_its_cycles(self, repo, local):
+        # It has another path than the document it stands for, but is the same one.
+        copy = local / "base" / "engine.yaml"
+        copy.write_text("spec: 1\nextends: base/other.yaml\n", encoding="utf-8")
+        (repo / "base" / "other.yaml").write_text(
+            "spec: 1\nextends: base/engine.yaml\n", encoding="utf-8"
+        )
+        with pytest.raises(
+            ResolveError, match="base/engine.yaml -> base/other.yaml -> base/engine"
+        ):
+            LayeredRepository(repo, local).raw(copy)
+
+    def test_a_chain_has_the_same_limit(self, repo, spec):
+        drafts = {
+            f"base/l{i}.yaml": f"spec: 1\nextends: base/l{i + 1}.yaml\n" for i in range(MAX_DEPTH)
+        }
+        layered = LayeredRepository(repo, drafts={**drafts, f"base/l{MAX_DEPTH}.yaml": "spec: 1\n"})
+        assert layered.raw(spec, CHILD.replace("engine", "l1"))
+        with pytest.raises(ResolveError, match="deeper than"):
+            layered.raw(spec, CHILD.replace("engine", "l0"))
