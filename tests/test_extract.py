@@ -1,7 +1,12 @@
 """The extractor engine, per format sections 4.1, 4.6, 4.7 and 8.8."""
 
+import time
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+
 import pytest
 
+import sourcelib.core.document as document_module
 from sourcelib.core.document import Document
 from sourcelib.extract import ExtractError, default_pipe, extract, read_json_path
 from sourcelib.spec.model import Extractor
@@ -48,6 +53,52 @@ class TestLineEndings:
         assert (
             read(page, json="text", pipe=[{"parse_html": {"parser": parser}}, "text"]) == "one\ntwo"
         )
+
+
+class TestAPageIsParsedWhenItIsRead:
+    @pytest.fixture
+    def parses(self, monkeypatch):
+        """How often a page was parsed. Slowly, so that threads that race do meet."""
+        done = []
+        inner = document_module.BeautifulSoup
+
+        def parse(*args):
+            done.append(args)
+            time.sleep(0.05)
+            return inner(*args)
+
+        monkeypatch.setattr(document_module, "BeautifulSoup", parse)
+        return done
+
+    def test_a_json_body_is_not_parsed_as_markup(self, parses):
+        page = Document.from_html('{"a": {"title": "T"}}', headers={"X-Total": "3"})
+        assert read(page, json="a.title") == "T"
+        assert read(page, regex='"title": "(.)"') == "T"
+        assert read(page, header="X-Total") == "3"
+        assert parses == []
+
+    def test_every_read_gives_the_same_tree(self, parses):
+        page = Document.from_html("<p>a</p>")
+        assert page.node is not None and page.node is page.node
+        assert len(parses) == 1
+
+    def test_threads_that_read_it_together_share_one_tree(self, parses):
+        page = Document.from_html("<p>a</p>")
+        start = Barrier(8)
+
+        def node(_):
+            start.wait()
+            return page.node
+
+        with ThreadPoolExecutor(8) as pool:
+            nodes = list(pool.map(node, range(8)))
+        assert len(parses) == 1
+        assert nodes[0] is not None and all(found is nodes[0] for found in nodes)
+
+    def test_a_tree_that_is_set_replaces_the_page(self, parses):
+        page = Document.from_html("<p>a</p>")
+        page.node = None
+        assert page.node is None and parses == []
 
 
 class TestReadJsonPath:

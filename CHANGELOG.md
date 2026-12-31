@@ -2,6 +2,17 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- A recording keeps a digest of each sampled chapter, and a replay reports other text of the same length. A recording made before this has none until it is recorded again, and stays valid.
+
+### Changed
+
+- A page is parsed when its tree is first read. A JSON answer is no longer parsed as markup, and a page the parser refuses fails where it is read and not where it is fetched. Recordings stay valid.
+- `paragraphs` parses a paragraph again only where its text cannot be told without. The output is the same.
+
 ## [0.6.7] - 2026-12-31
 
 ### Added

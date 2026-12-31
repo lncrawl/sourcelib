@@ -90,10 +90,11 @@ class TestRecording:
         assert expected["title"] == "Reborn"
         assert expected["chapters"] == 3
 
-    def test_it_stores_body_lengths_rather_than_bodies(self, repo, live):
+    def test_it_stores_the_length_and_digest_of_a_body_rather_than_the_body(self, repo, live):
         record(repo, live)
         bodies = load(repo, "e.test").expected["bodies"]
-        assert all(set(b) == {"id", "characters"} for b in bodies)
+        assert len(bodies) == 3
+        assert all(set(b) == {"id", "characters", "digest"} for b in bodies)
 
     @pytest.mark.parametrize("keeper", ["recording", "kept"])
     def test_a_cookie_is_never_written_down(self, keeper, tmp_path):
@@ -152,6 +153,15 @@ class TestReplay:
         assert not ok
         assert any("chapters: expected 3, got 1" in d for d in differences)
 
+    def test_changed_text_of_the_same_length_is_reported(self, repo, live):
+        record(repo, live)
+        spec = repo / "specs" / "e.test.yaml"
+        pipe = 'css: "#content", pipe: [paragraphs, { replace: { pattern: Words, with: Sword } }]'
+        spec.write_text(SPEC_YAML.replace('css: "#content"', pipe))
+        ok, differences = replay(repo, "e.test", spec)
+        assert not ok
+        assert differences[0] == "chapter 1: body has other text of the same length"
+
     def test_a_spec_reaching_an_unrecorded_url_says_to_re_record(self, repo, live):
         record(repo, live)
         spec = repo / "specs" / "e.test.yaml"
@@ -188,6 +198,17 @@ class TestCompare:
         expected = {"bodies": [{"id": 1, "characters": 100}]}
         actual = {"bodies": [{"id": 1, "characters": 40}]}
         assert "chapter 1: body was 100 characters, now 40" in compare(expected, actual)[0]
+
+    def test_other_text_of_the_same_length_is_reported(self):
+        expected = {"bodies": [{"id": 1, "characters": 5, "digest": "a"}]}
+        actual = {"bodies": [{"id": 1, "characters": 5, "digest": "b"}]}
+        assert compare(expected, actual) == ["chapter 1: body has other text of the same length"]
+
+    def test_a_body_without_a_digest_is_compared_by_length_alone(self):
+        # A recording made before digests, and a summary built by a definitions repository.
+        without = {"bodies": [{"id": 1, "characters": 5}]}
+        with_one = {"bodies": [{"id": 1, "characters": 5, "digest": "a"}]}
+        assert compare(without, with_one) == compare(with_one, without) == []
 
     def test_a_key_absent_from_the_recording_is_not_compared(self):
         # An older recording lacking a field should not fail against a newer summary.

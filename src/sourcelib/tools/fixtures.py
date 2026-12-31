@@ -208,6 +208,9 @@ def compare(expected: dict[str, Any], actual: dict[str, Any]) -> list[str]:
                 f"chapter {was.get('id')}: body was {was.get('characters')} characters, "
                 f"now {now.get('characters')}"
             )
+        # A recording made before digests has none, and neither has a summary built elsewhere.
+        elif was.get("digest") and now.get("digest") and was["digest"] != now["digest"]:
+            differences.append(f"chapter {was.get('id')}: body has other text of the same length")
     return differences
 
 

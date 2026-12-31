@@ -9,6 +9,7 @@ from __future__ import annotations
 import json as jsonlib
 import warnings
 from collections.abc import Mapping
+from threading import Lock
 from typing import Any
 
 from bs4 import BeautifulSoup, Tag, XMLParsedAsHTMLWarning
@@ -21,7 +22,7 @@ __all__ = ["DEFAULT_PARSER", "Document"]
 class Document:
     """A fetched document and what an extractor needs to know about it."""
 
-    __slots__ = ("url", "node", "text", "headers", "_parsed")
+    __slots__ = ("url", "text", "headers", "_node", "_unread", "_parsed")
 
     def __init__(
         self,
@@ -44,12 +45,9 @@ class Document:
         parser: str = DEFAULT_PARSER,
         headers: Mapping[str, str] | None = None,
     ) -> Document:
-        with warnings.catch_warnings():
-            # A feed is a legitimate source document and lxml reads one correctly; the warning
-            # would otherwise print a paragraph per page.
-            warnings.simplefilter("ignore", XMLParsedAsHTMLWarning)
-            node = BeautifulSoup(uniform_newlines(markup), parser)
-        return cls(url=url, node=node, text=markup, headers=headers)
+        document = cls(url=url, text=markup, headers=headers)
+        document._unread = (markup, parser, Lock())
+        return document
 
     @classmethod
     def from_json(
@@ -60,6 +58,27 @@ class Document:
         return document
 
     @property
+    def node(self) -> Tag | None:
+        """The body parsed as markup when this is first read, which for a JSON body is mostly never.
+
+        One tree however many threads ask. Chapters download in parallel and share the pages read
+        before them, and rows are told apart by which element they are.
+        """
+        unread = self._unread
+        if unread is not None:
+            markup, parser, lock = unread
+            with lock:
+                if self._unread is not None:
+                    self._node = _tree(markup, parser)
+                    self._unread = None
+        return self._node
+
+    @node.setter
+    def node(self, node: Tag | None) -> None:
+        self._node = node
+        self._unread: tuple[str, str, Lock] | None = None
+
+    @property
     def parsed(self) -> Any:
         """The body decoded as JSON, or None when it is not JSON."""
         if self._parsed is None and self.text:
@@ -68,3 +87,11 @@ class Document:
             except ValueError:
                 self._parsed = None
         return self._parsed
+
+
+def _tree(markup: str, parser: str) -> Tag:
+    with warnings.catch_warnings():
+        # A feed is a legitimate source document and lxml reads one correctly; the warning
+        # would otherwise print a paragraph per page.
+        warnings.simplefilter("ignore", XMLParsedAsHTMLWarning)
+        return BeautifulSoup(uniform_newlines(markup), parser)

@@ -1,8 +1,11 @@
 """The transform registry, per format section 8."""
 
+import itertools
+
 import pytest
 from bs4 import BeautifulSoup
 
+import sourcelib.core.transform as transform
 from sourcelib.core.document import DEFAULT_PARSER
 from sourcelib.core.transform import (
     FILTERS,
@@ -342,6 +345,29 @@ class TestParagraphs:
     def test_an_image_only_paragraph_survives(self):
         result = apply_step(soup('<div><p><img src="a"/></p></div>'), "paragraphs")
         assert result.startswith("<p>")
+
+    def test_prose_is_not_parsed_again(self, monkeypatch):
+        node = soup('<div><p>One.</p><p>"<i>Two</i>" &amp; three</p><p><b> - 4</b></p></div>')
+        monkeypatch.setattr(transform, "BeautifulSoup", None)
+        assert apply_step(node, "paragraphs") == (
+            '<p>One.</p><p>"<i>Two</i>" &amp; three</p><p><b> - 4</b></p>'
+        )
+
+    def test_what_is_taken_for_text_without_a_parse_is_text_to_the_parse(self):
+        # `</a>x` is why a closing tag is left to the parse: lxml reads no text in it.
+        parts = ("<a>", "</a>", "<b>", "</b>", "<ruby>", "<img/>", "&nbsp;", " ", "-", "x")
+        taken = [
+            fragment
+            for size in (1, 2, 3)
+            for fragment in map("".join, itertools.product(parts, repeat=size))
+            if transform._OPENS_WITH_A_WORD.fullmatch(fragment)
+        ]
+        assert len(taken) > 100
+        assert [f for f in taken if not soup(f).get_text().strip()] == []
+
+    @pytest.mark.parametrize("fragment", ["</a>x", "&nbsp;", "- * -", "\ud800x", "x\udfff"])
+    def test_the_rest_is_left_to_the_parse(self, fragment):
+        assert transform._OPENS_WITH_A_WORD.fullmatch(fragment) is None
 
 
 class TestParseHtmlAndText:

@@ -8,6 +8,7 @@ A failure names the spec field, its file and its line.
 
 from __future__ import annotations
 
+import hashlib
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
@@ -23,6 +24,7 @@ __all__ = [
     "COMPARED",
     "Finding",
     "Trial",
+    "digest_of",
     "run_search_trial",
     "run_trial",
     "summarise",
@@ -239,19 +241,27 @@ COMPARED = (
 )
 
 
+def digest_of(body: str) -> str:
+    """What a fixture keeps of a body's text, to notice other text of the same length."""
+    return hashlib.sha256(body.encode("utf-8", "surrogatepass")).hexdigest()[:16]
+
+
 def summarise(novel: Novel, sampled: list[dict[str, Any]]) -> dict[str, Any]:
     """The result in the form a fixture records.
 
-    Chapter *count* rather than the chapters, and body *lengths* rather than bodies: a fixture
-    exists to notice a spec regression, and storing every body would make the file enormous
-    while making a one-word site change fail the suite.
+    Chapter *count* rather than the chapters, and the length and digest of a body rather than the
+    body: the pages it is read from are in the fixture already.
     """
     summary: dict[str, Any] = {name: getattr(novel, name) for name in COMPARED}
     summary["chapters"] = len(novel.chapters)
     summary["volumes"] = len(novel.volumes)
     summary["first_chapter"] = novel.chapters[0].title if novel.chapters else ""
     summary["last_chapter"] = novel.chapters[-1].title if novel.chapters else ""
-    summary["bodies"] = [{"id": s.get("id"), "characters": s.get("characters", 0)} for s in sampled]
+    summary["bodies"] = [
+        {"id": s.get("id"), "characters": s.get("characters", 0)}
+        | ({"digest": s["digest"]} if s.get("digest") else {})
+        for s in sampled
+    ]
     return summary
 
 
@@ -351,6 +361,7 @@ def _try_chapter(interpreter: Interpreter, novel: Novel, chapter: Chapter, note:
         "title": filled.title,
         "url": filled.url,
         "characters": len(body),
+        "digest": digest_of(body),
         "preview": _preview(body),
     }
 

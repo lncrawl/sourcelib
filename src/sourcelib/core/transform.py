@@ -79,6 +79,13 @@ _NOT_MARKUP = re.compile(
     re.IGNORECASE,
 )
 
+#: A fragment with a word before anything but opening inline tags, as nearly every paragraph is. It
+#: holds text, so `_carries_content` need not parse it. Two things are left to the parse because of
+#: what it does with them: it drops the text after a stray closing tag, and refuses a lone surrogate.
+_OPENS_WITH_A_WORD = re.compile(
+    r"(?:<(?:a|b|em|i|s|small|span|strong|sub|sup|u)>|[^<&\w\ud800-\udfff])*\w[^\ud800-\udfff]*"
+)
+
 #: Elements `paragraphs` emits whole, with attributes, without descending into them.
 DEFAULT_PRESERVE: tuple[str, ...] = ("img", "pre", "canvas")
 
@@ -154,6 +161,8 @@ def _carries_content(fragment: str) -> bool:
     that warning as spurious for exactly this case, so it is silenced around this parse and
     nowhere else.
     """
+    if _OPENS_WITH_A_WORD.fullmatch(fragment):
+        return True
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", MarkupResemblesLocatorWarning)
         parsed = BeautifulSoup(fragment, DEFAULT_PARSER)

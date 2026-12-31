@@ -191,7 +191,6 @@ def _resolve_source(spec: Extractor, document: Document, scope: Any) -> Any:
     if scope is not None and not isinstance(scope, Tag):
         return _from_json_row(spec, scope)
 
-    node = document.node if scope is None else scope
     if spec.css is None:
         if spec.json_ is not None:
             data = document.parsed if spec.regex is None else json_in(document.text, spec.regex)
@@ -200,8 +199,9 @@ def _resolve_source(spec: Extractor, document: Document, scope: Any) -> Any:
             # The document's *raw* text, not its extracted text: a pattern often reads an
             # attribute or a JavaScript literal, neither of which survives get_text().
             return _match(spec, document.text if scope is None else str(scope))
-        return node
+        return document.node if scope is None else scope
 
+    node = document.node if scope is None else scope
     if node is None:
         raise ExtractError("a css selector needs a parsed document")
     if spec.all:
