@@ -142,7 +142,7 @@ class TestWhatARenderedPageIs:
 
 
 def test_a_cancel_is_named_by_the_error_of_the_scraper(session):
-    scraper = requires_scraper()
+    scraper = pytest.importorskip("scraper")
     assert ScraperFetcher(session).cancelled == (scraper.Aborted,)
 
 
