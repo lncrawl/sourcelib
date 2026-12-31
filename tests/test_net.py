@@ -9,7 +9,7 @@ from helpers import context_for, run_request, walk_pages
 from sourcelib.core.document import Document
 from sourcelib.net.client import DEFAULT_WORKERS, Client, encode_payload, harvest_form
 from sourcelib.net.protocol import Fetched, FetchError
-from sourcelib.net.wrappers import MappingFetcher
+from sourcelib.net.wrappers import MappingFetcher, SessionFetcher
 from sourcelib.spec.model import Paginate, Request
 
 ORIGIN = "https://example.com"
@@ -262,6 +262,46 @@ class TestFromAlternatives:
         assert len(fetcher.calls) == 1
 
 
+class Cancelled(Exception):
+    """What a fetcher raises once somebody has given up on it."""
+
+
+class TestACancelledCrawl:
+    """It was one more failure: the next alternative was asked, and then the error said that the
+    site gave no document."""
+
+    class Fetcher:
+        cancelled = (Cancelled,)
+
+        def __init__(self):
+            self.asked = []
+
+        def fetch(self, method, url, **options):
+            self.asked.append(url)
+            raise Cancelled("stop")
+
+        def render(self, url, wait_for=None):
+            return self.fetch("GET", url)
+
+    ALTERNATIVES = {"from": [{"get": "{origin}/a"}, {"get": "{origin}/b", "render": True}]}
+
+    @pytest.mark.parametrize("wrap", [lambda inner: inner, SessionFetcher])
+    def test_no_other_alternative_is_asked(self, wrap):
+        fetcher = self.Fetcher()
+        with pytest.raises(Cancelled):
+            run_request(request(**self.ALTERNATIVES), wrap(fetcher), context_for(ORIGIN))
+        assert fetcher.asked == [f"{ORIGIN}/a"]
+
+    def test_no_var_is_read_again(self):
+        class Vars(dict):
+            def renew_stale(self, used):
+                raise AssertionError("nothing is wrong with the vars")
+
+        context = {"origin": ORIGIN, "vars": Vars(token="t")}
+        with pytest.raises(Cancelled):
+            run_request(request(get="{origin}/{vars.token}"), self.Fetcher(), context)
+
+
 class TestFormTwoStep:
     def test_get_plus_form_posts_to_the_forms_own_action(self):
         page = """<html><body><div class="search-container">
@@ -495,6 +535,14 @@ class Site:
     render = None
 
 
+class Rendered(Exception):
+    """An error of a browser, which has no response and keeps the status on itself."""
+
+    def __init__(self, status):
+        super().__init__("#list never appeared")
+        self.status = status
+
+
 class TestAWalkEndsOnlyWhereTheListDoes:
     """A page that could not be fetched says nothing about whether the list went on.
 
@@ -517,14 +565,17 @@ class TestAWalkEndsOnlyWhereTheListDoes:
 
     @pytest.mark.parametrize("status", [404, 410])
     def test_a_page_the_site_has_not_got_ends_it(self, status):
-        pages, truncated = self.walk(Site(3, p4=Answered(status)))
-        assert len(pages) == 3 and truncated is False
+        for failure in (Answered(status), Rendered(status)):
+            pages, truncated = self.walk(Site(3, p4=failure))
+            assert len(pages) == 3 and truncated is False
 
     @pytest.mark.parametrize(
         "failure",
         [Refused("rate limited"), FetchError("was refused: log in"), TimeoutError("no answer")]
-        + [Answered(status) for status in (400, 401, 403, 429, 500, 502, 503)],
-        ids=lambda failure: str(failure),
+        + [Answered(status) for status in (400, 401, 403, 429, 500, 502, 503)]
+        # The element never appeared, and the site did not say that there is no such page.
+        + [Rendered(status) for status in (0, 200, 503)],
+        ids=lambda failure: f"{failure} {getattr(failure, 'status', '')}".strip(),
     )
     def test_any_other_failure_is_an_error_and_not_the_end(self, failure):
         site = Site(5, p3=failure)

@@ -20,7 +20,7 @@ from urllib.parse import urljoin, urlsplit
 from sourcelib.core.document import DEFAULT_PARSER, Document
 from sourcelib.core.template import render_any, render_url
 from sourcelib.extract import extract
-from sourcelib.net.protocol import Fetched, Fetcher, FetchError, NoSuchPage
+from sourcelib.net.protocol import Fetched, Fetcher, FetchError, NoSuchPage, cancelled_by
 from sourcelib.spec.model import Request
 
 __all__ = ["Client", "encode_payload", "harvest_form"]
@@ -61,13 +61,14 @@ def _is_no_such_page(error: BaseException) -> bool:
     """Whether *error* is the site saying it has no such page (format section 6.9).
 
     The status is read off the error's `response`, where an HTTP library puts it, so this module
-    knows the answer without knowing the library. A rate limit, a challenge and a connection that
-    failed carry no such status, and neither does any other one a site answers with.
+    knows the answer without knowing the library. A browser has no response, and what it met is on
+    the error itself. A rate limit, a challenge and a connection that failed carry no such status,
+    and neither does any other one a site answers with.
     """
     if isinstance(error, NoSuchPage):
         return True
     status = getattr(getattr(error, "response", None), "status_code", None)
-    return status in NO_SUCH_PAGE
+    return (getattr(error, "status", None) if status is None else status) in NO_SUCH_PAGE
 
 
 def _endless(pages: int, ceiling: int) -> FetchError:
@@ -97,6 +98,7 @@ class Client:
         self.pipes = pipes
         self.workers = max(1, workers)
         self.max_pages = max(1, max_pages)
+        self._cancelled = cancelled_by(fetcher)
 
     # -- one document ----------------------------------------------------------------- #
 
@@ -156,6 +158,10 @@ class Client:
                 if yields is None or yields(document):
                     return document
                 last = document
+            except self._cancelled:
+                # Taken for a failure it lost to the next alternative, which was asked all the
+                # same, and whoever had cancelled was told that the site gave no document.
+                raise
             except Exception as error:
                 failures.append(error)
         if last is not None:
@@ -178,6 +184,8 @@ class Client:
         tracked = {**context, "vars": _Recorder(variables, used)}
         try:
             return self._perform(request, tracked, documents, default_url)
+        except self._cancelled:
+            raise
         except Exception:
             renew = getattr(variables, "renew_stale", None)
             if renew is None or not renew(used):

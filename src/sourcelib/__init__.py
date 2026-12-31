@@ -8,7 +8,7 @@ This package never imports the crawler.
 """
 
 from sourcelib.core.version import __version__
-from sourcelib.engine.interpreter import CrawlError, Interpreter, Report
+from sourcelib.engine.interpreter import CrawlError, Interpreter, Report, WrongAddress
 from sourcelib.models import Chapter, Novel, SearchResult, Volume
 from sourcelib.repository import Entry, Registry, Repository, normalise_host
 from sourcelib.spec import (
@@ -46,6 +46,7 @@ __all__ = [
     "TocStage",
     "Var",
     "Volume",
+    "WrongAddress",
     "__version__",
     "hook_points",
     "normalise_host",

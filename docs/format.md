@@ -481,7 +481,8 @@ percent-encoding.
 
 `render` loads the page in a browser and reads what its scripts produced. `wait_for` names an element to
 wait for, SHOULD be set with `render`, and MUST NOT be set without it. A browser loads an address and
-sends no body, so `render` MUST NOT be combined with `post` or `form`.
+sends no body, so `render` MUST NOT be combined with `post` or `form`. The document has the address the
+browser ended at, as after a redirect.
 
 Rendering is slow and needs a browser. A spec SHOULD NOT use it where a plain request works.
 
@@ -502,6 +503,7 @@ request's `name` MUST be unique in the resolved spec and MUST NOT be a stage's n
   the first that fetches.
 - Where none yields items and some fetched, the last that fetched is used.
 - Where all fail, the error MUST say what each one did.
+- A crawl that is cancelled ends there. That is no failure, and no other alternative is asked.
 
 ### 6.9 Pagination
 
@@ -549,8 +551,9 @@ request:
 which is status 404 or 410. That page and anything after it is discarded. A page that cannot be fetched
 for any other reason is an error, and a refusal, a wait the site asks for and a failed connection are such
 reasons: none of them says the list has ended, and ending there would leave a list cut short and no word
-of it. `next` ends where there is no link, or the link leads to a page already read. With `last`, a page
-that cannot be fetched is an error.
+of it. With `render`, a page on which `wait_for` never appears is one that could not be fetched, unless the
+site answered it with one of the two. `next` ends where there is no link, or the link leads to a page
+already read. With `last`, a page that cannot be fetched is an error.
 
 **How far.** How many pages there are is the site's to say, as a number on its pager or as one more link.
 An interpreter MUST set a most that one stage reads, and a walk that would pass it is an error, decided
@@ -965,7 +968,9 @@ An interpreter may crawl several novels at once, and read a novel's pages and ch
 | The cover, the authors, the tags, the synopsis                     | A warning |
 | A row's required field                                             | A skipped row (§7.2) |
 
-An error MUST name the spec field responsible, and SHOULD give the file and line that declared it.
+An error MUST name the spec field responsible, and SHOULD give the file and line that declared it. Where a
+request needs a var `on: url` that has no value, the error SHOULD say that the address is at fault: it is
+often the address of a chapter, given for that of the novel.
 
 ## 11. Security
 

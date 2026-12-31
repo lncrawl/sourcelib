@@ -6,6 +6,9 @@ so validating a spec does not need a TLS impersonation library.
 
 Two methods, because rendering a page in a browser and making a request are different enough
 that a flag on one call would hide it: a render has no method, no body and no headers to send.
+
+A fetcher whose requests can be cancelled may say so in `cancelled`, the errors it raises then. It
+is read when it is there, since most fetchers have no such thing.
 """
 
 from __future__ import annotations
@@ -13,7 +16,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any, Protocol
 
-__all__ = ["FetchError", "Fetched", "Fetcher", "NoSuchPage"]
+__all__ = ["FetchError", "Fetched", "Fetcher", "NoSuchPage", "cancelled_by"]
 
 
 class FetchError(Exception):
@@ -47,6 +50,11 @@ class Fetched:
 
     def __repr__(self) -> str:  # pragma: no cover - debugging aid
         return f"Fetched({self.url!r}, {self.status}, {len(self.text)} chars)"
+
+
+def cancelled_by(fetcher: Any) -> tuple[type[BaseException], ...]:
+    """The errors *fetcher* raises for a request that was cancelled, which no failure is."""
+    return tuple(getattr(fetcher, "cancelled", ()))
 
 
 class Fetcher(Protocol):  # pragma: no cover - a structural type

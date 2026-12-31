@@ -7,20 +7,21 @@ everything per-crawl lives here and nothing is looked up ambiently.
 from __future__ import annotations
 
 import copy
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
 from sourcelib.core.document import DEFAULT_PARSER, Document
-from sourcelib.core.template import placeholders_in
+from sourcelib.core.template import NoValue, placeholders_in
 from sourcelib.core.urls import origin_of
 from sourcelib.engine.hooks import Context, HookRegistry
-from sourcelib.engine.report import Report
+from sourcelib.engine.report import Report, WrongAddress
 from sourcelib.engine.vars import VarCache
 from sourcelib.extract import extract
 from sourcelib.items import Row, read_rows
 from sourcelib.net.client import Client
-from sourcelib.net.protocol import Fetcher
+from sourcelib.net.protocol import Fetcher, FetchError
 from sourcelib.net.wrappers import SessionFetcher
 from sourcelib.spec.model import Extractor, ItemList, Request, SourceSpec
 
@@ -166,12 +167,38 @@ class Crawl:
             # A search has no address of its own to pass, so it passes what is being looked for.
             document = function(default_url or placeholders.get("query", ""), hook_ctx)
         else:
-            document = self.client.fetch(
-                request or Request(), context, self.documents, default_url, yields, failures
-            )
+            with self._address_checked():
+                document = self.client.fetch(
+                    request or Request(), context, self.documents, default_url, yields, failures
+                )
         self.documents[stage] = document
         self.vars.offer(stage, document)
         return document
+
+    @contextmanager
+    def _address_checked(self) -> Iterator[None]:
+        """Name the address where a request lacks a value that is read from it."""
+        try:
+            yield
+        except (NoValue, FetchError) as error:
+            missing = self._missing_from_address(error)
+            if missing is None:
+                raise
+            raise WrongAddress(missing) from error
+
+    def _missing_from_address(self, error: Exception) -> str | None:
+        """The var `on: url` that *error* is about, or every alternative of a `from` that failed."""
+        cause = error.__cause__
+        errors = cause.exceptions if isinstance(cause, ExceptionGroup) else (error,)
+        names = []
+        for each in errors:
+            root, _, path = each.path.partition(".") if isinstance(each, NoValue) else ("", "", "")
+            name = path.split(".", 1)[0]
+            declared = self.spec.vars.get(name) if root == "vars" else None
+            if declared is None or declared.on != "url":
+                return None
+            names.append(name)
+        return names[0]
 
     def cause(self, stage: str) -> ExceptionGroup | None:
         """Why alternatives of a stage failed, for the error of one that came out empty.
@@ -191,15 +218,16 @@ class Crawl:
         limit: int | None = None,
     ) -> list[Document]:
         """Every page of a stage that has run, starting with the one it fetched."""
-        pages, truncated = self.client.pages(
-            self.documents[stage],
-            request or Request(),
-            self.context(stage),
-            count_items,
-            limit,
-            default_url,
-            self.documents,
-        )
+        with self._address_checked():
+            pages, truncated = self.client.pages(
+                self.documents[stage],
+                request or Request(),
+                self.context(stage),
+                count_items,
+                limit,
+                default_url,
+                self.documents,
+            )
         if truncated:
             self.report.truncated.append(stage)
         return pages

@@ -11,13 +11,13 @@ from pathlib import Path
 from typing import Any
 
 from sourcelib.engine.crawl import Crawl
-from sourcelib.engine.report import CrawlError, Report
+from sourcelib.engine.report import CrawlError, Report, WrongAddress
 from sourcelib.engine.stages import download_chapter, read_novel, search
 from sourcelib.models import Chapter, Novel, SearchResult
 from sourcelib.net.protocol import Fetcher
 from sourcelib.spec.model import SourceSpec
 
-__all__ = ["CrawlError", "Interpreter", "Report"]
+__all__ = ["CrawlError", "Interpreter", "Report", "WrongAddress"]
 
 
 class Interpreter:

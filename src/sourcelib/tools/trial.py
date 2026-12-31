@@ -15,6 +15,7 @@ from typing import Any
 from sourcelib.engine.interpreter import CrawlError, Interpreter, Report
 from sourcelib.models import Chapter, Novel
 from sourcelib.net.protocol import Fetcher
+from sourcelib.net.scraper import failure_text
 from sourcelib.repository import Repository
 from sourcelib.spec.lines import line_map, locate
 
@@ -200,7 +201,7 @@ def run_trial(
         _carry(trial, report)
         return trial
     except Exception as error:
-        trial.error = f"{type(error).__name__}: {error}"
+        trial.error = failure_text(error)
         _carry(trial, report)
         return trial
 
@@ -276,7 +277,7 @@ def _note_search(
         note(error.field, False, str(error).split(": ", 1)[-1])
         return
     except Exception as error:
-        note("search.items", False, f"{type(error).__name__}: {error}")
+        note("search.items", False, failure_text(error))
         return
 
     note(
@@ -338,8 +339,9 @@ def _try_chapter(interpreter: Interpreter, novel: Novel, chapter: Chapter, note:
         note(error.field, False, f"{label}: {str(error).split(': ', 1)[-1]}")
         return {"id": chapter.id, "ok": False, "error": str(error)}
     except Exception as error:
-        note("chapter.body", False, f"{label}: {type(error).__name__}: {error}")
-        return {"id": chapter.id, "ok": False, "error": str(error)}
+        reason = failure_text(error)
+        note("chapter.body", False, f"{label}: {reason}")
+        return {"id": chapter.id, "ok": False, "error": reason}
 
     body = filled.body or ""
     note("chapter.body", bool(body), f"{label}: {len(body)} characters", body)

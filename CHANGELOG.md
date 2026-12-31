@@ -2,6 +2,23 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `WrongAddress`, a `CrawlError`, for an address that lacks what the source reads from a novel's, which is mostly the address of a chapter. It was a `TemplateError` about a placeholder.
+- A fetcher can name the errors of a cancelled request in `cancelled`. `ScraperFetcher` does.
+
+### Changed
+
+- A trial says in the scraper's own words why a site or a browser gave no page, as `explain` and `new` do. It had the line meant for a log.
+
+### Fixed
+
+- A crawl that is cancelled ends there. The next alternative in `from` was asked, a var with `renew` was read again, and the error said that the site gave no document.
+- A rendered page has the address the browser ended at and the status it came with. Relative links on a page that was redirected went to the wrong place. Recordings stay valid.
+- A rendered list that ends with a `404` or `410` ends there also where `wait_for` is set. This needs `lncrawl-scraper` 1.22.1.
+
 ## [0.6.6] - 2026-12-31
 
 ### Changed

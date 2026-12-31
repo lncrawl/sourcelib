@@ -20,6 +20,7 @@ __all__ = [
     "FILTERS",
     "PLACEHOLDER_ROOTS",
     "STAGES",
+    "NoValue",
     "TemplateError",
     "allowed_roots",
     "apply_filter",
@@ -64,6 +65,14 @@ STAGES: tuple[str, ...] = tuple(_BY_STAGE)
 
 class TemplateError(Exception):
     """A template names a placeholder or filter that does not exist, or one out of scope."""
+
+
+class NoValue(TemplateError):
+    """A placeholder that is legal where it stands, and has nothing to put there this time."""
+
+    def __init__(self, path: str) -> None:
+        super().__init__(f"{{{path}}} has no value in this context")
+        self.path = path
 
 
 def allowed_roots(
@@ -175,7 +184,7 @@ def render(template: str, context: Mapping[str, Any], strict: bool = True) -> st
         value = _lookup(path, context)
         if value is None:
             if strict:
-                raise TemplateError(f"{{{path}}} has no value in this context")
+                raise NoValue(path)
             return ""
         text = str(value)
         for name in filters:

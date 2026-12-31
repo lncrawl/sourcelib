@@ -12,6 +12,7 @@ from sourcelib.net.scraper import (
     _form_body,
     _requested_mode,
     config,
+    failure_text,
     requires_scraper,
     solver,
 )
@@ -102,6 +103,60 @@ class TestRender:
     def test_it_works_without_a_wait_selector(self, session):
         ScraperFetcher(session).render("https://e/app")
         assert session.rendered == [("https://e/app", None)]
+
+
+class Page(str):
+    """What the scraper returns: the markup, and what the visit was."""
+
+    url = ""
+    status = 0
+
+
+class TestWhatARenderedPageIs:
+    """It had the address asked for and status 200, whatever the browser had met."""
+
+    @staticmethod
+    def rendered(asked, landed, status=200):
+        page = Page("<html>rendered</html>")
+        page.url, page.status = landed, status
+
+        class Session:
+            def render(self, url, wait_for=None):
+                return page
+
+        return ScraperFetcher(Session()).render(asked)
+
+    def test_it_has_the_address_the_browser_ended_at(self):
+        result = self.rendered("https://e/old", "https://e/novel/new/", 404)
+        assert (result.url, result.status) == ("https://e/novel/new/", 404)
+        assert type(result.text) is str
+
+    def test_a_fragment_that_a_script_added_is_left_out(self):
+        assert self.rendered("https://e/n", "https://e/n#chapters").url == "https://e/n"
+        # An application that keeps its pages there was asked for one.
+        assert self.rendered("https://e/#/n", "https://e/#/n/1").url == "https://e/#/n/1"
+
+    def test_a_solver_that_says_nothing_leaves_what_was_asked(self):
+        result = self.rendered("https://e/n", "", 0)
+        assert (result.url, result.status) == ("https://e/n", 200)
+
+
+def test_a_cancel_is_named_by_the_error_of_the_scraper(session):
+    scraper = requires_scraper()
+    assert ScraperFetcher(session).cancelled == (scraper.Aborted,)
+
+
+class TestWhyATrialEnded:
+    def test_the_site_is_told_in_the_words_of_the_scraper(self):
+        scraper = pytest.importorskip("scraper")
+        refused = scraper.Exhausted(scraper.Layer.IP_REPUTATION, "blocked by a rule", "https://e/x")
+        said = failure_text(refused)
+        assert said.startswith(scraper.summarise(refused)[0])
+        assert "\n" not in said and "Exhausted" not in said
+
+    def test_a_fault_of_a_hook_keeps_its_type(self):
+        assert failure_text(KeyError("volume")) == "KeyError: 'volume'"
+        assert failure_text(FetchError("no form")) == "FetchError: no form"
 
 
 class TestLifecycle:

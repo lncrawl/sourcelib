@@ -59,6 +59,19 @@ def describe_failure(error: BaseException, url: str = "") -> list[str]:
     return lines or [str(error).strip() or type(error).__name__]
 
 
+def failure_text(error: BaseException) -> str:
+    """Why a trial ended, in a line: in the scraper's words where the site or a browser did it.
+
+    Anything else is a fault of the spec, of a hook or of this package, and is named by its type.
+    """
+    named = f"{type(error).__name__}: {error}"
+    try:
+        from scraper.failure import FAILED, failure_kind  # type: ignore[import-not-found]
+    except ImportError:  # pragma: no cover
+        return named
+    return named if failure_kind(error) == FAILED else " ".join(describe_failure(error))
+
+
 def _requested_mode() -> str:
     """An unrecognised value falls back: a typo must not stop a crawl that never needed one."""
     mode = os.environ.get("SOURCELIB_BROWSER", "").strip().lower()
@@ -149,6 +162,15 @@ class ScraperFetcher:
                 session.state.pacer.learn(session.state.memory.key(origin), 1.0 / rate_limit)
         self.session = session
 
+    @property
+    def cancelled(self) -> tuple[type[BaseException], ...]:
+        """What a request of the session raises once somebody has called `abort()`."""
+        try:
+            from scraper import Aborted  # type: ignore[import-not-found]
+        except ImportError:  # pragma: no cover - a session of the caller's own
+            return ()
+        return (Aborted,)
+
     def fetch(
         self,
         method: str,
@@ -187,8 +209,14 @@ class ScraperFetcher:
 
     def render(self, url: str, *, wait_for: str | None = None) -> Fetched:
         """Far slower than an HTTP fetch, so a spec should set `render` only where it must."""
-        markup = self.session.render(url, wait_for=wait_for)
-        return Fetched(url=url, text=markup, headers={}, status=200)
+        page = self.session.render(url, wait_for=wait_for)
+        # Where the browser ended, since a link on the page is relative to that. Without the
+        # fragment, which a script adds and an address built from this one would carry along.
+        landed = str(getattr(page, "url", "") or url)
+        if "#" not in url:
+            landed = landed.partition("#")[0]
+        status = int(getattr(page, "status", 0) or 200)
+        return Fetched(url=landed, text=str(page), headers={}, status=status)
 
     def close(self) -> None:
         closer = getattr(self.session, "close", None)

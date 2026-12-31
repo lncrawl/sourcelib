@@ -13,7 +13,7 @@ from collections.abc import Callable, Mapping
 from threading import Lock
 from typing import Any
 
-from sourcelib.net.protocol import Fetched, Fetcher, FetchError, NoSuchPage
+from sourcelib.net.protocol import Fetched, Fetcher, FetchError, NoSuchPage, cancelled_by
 
 __all__ = ["MappingFetcher", "SessionFetcher"]
 
@@ -43,6 +43,10 @@ class SessionFetcher:
         self._ctx = ctx
         self._logged_in = login is None
         self._lock = Lock()
+
+    @property
+    def cancelled(self) -> tuple[type[BaseException], ...]:
+        return cancelled_by(self._inner)
 
     def fetch(self, method: str, url: str, **kwargs: Any) -> Any:
         self._authenticate()

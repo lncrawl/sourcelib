@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-__all__ = ["CrawlError", "Report"]
+__all__ = ["CrawlError", "Report", "WrongAddress"]
 
 
 class CrawlError(Exception):
@@ -18,6 +18,21 @@ class CrawlError(Exception):
     def __init__(self, field_name: str, message: str) -> None:
         super().__init__(f"{field_name}: {message}")
         self.field = field_name
+
+
+class WrongAddress(CrawlError):
+    """The address given for a novel lacks what the source reads from one.
+
+    Said of the address and not of the template that wanted the value. Nearly always somebody has
+    given the address of a chapter, and the error named a placeholder of the spec.
+    """
+
+    def __init__(self, var: str) -> None:
+        super().__init__(
+            f"vars.{var}",
+            "the address has no value for this. It may be the address of a chapter and not of "
+            "the novel",
+        )
 
 
 @dataclass

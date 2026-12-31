@@ -8,7 +8,9 @@ import json
 
 import pytest
 
-from sourcelib.engine.interpreter import CrawlError, Interpreter, Report
+from sourcelib.core.template import TemplateError
+from sourcelib.engine.interpreter import CrawlError, Interpreter, Report, WrongAddress
+from sourcelib.net.protocol import FetchError
 from sourcelib.net.wrappers import MappingFetcher
 from sourcelib.spec.model import SourceSpec
 
@@ -581,3 +583,50 @@ class TestWhyAStageCameOutEmpty:
             spec(toc={"request": {"page": "novel"}, "items": self.ROWS}), site
         )
         assert self.cause_of(lambda: interpreter.read_novel("https://e.test/novel/x")) is None
+
+
+class TestTheAddressOfAChapter:
+    """Given for a novel's, it lacks the id that the source reads from one.
+
+    The page itself has a title, so the crawl went on to the chapter list and ended with
+    `{vars.book_id} has no value in this context`.
+    """
+
+    BOOK_ID = {"on": "url", "regex": r"/novel/(\w+)"}
+    ITEMS = {"css": "li.ch", "fields": {"title": {}, "url": {"css": "a", "attr": "href"}}}
+    LIST = {"get": "{origin}/api/{vars.book_id}"}
+
+    def read(self, site, url, request, **variables):
+        site.pages["https://e.test/c/1"] = "<title>Reborn as a Sword, chapter 1</title>"
+        given = {"book_id": self.BOOK_ID, **variables}
+        toc = {"request": request, "items": self.ITEMS}
+        return Interpreter(spec(vars=given, toc=toc), site).read_novel(url)
+
+    @pytest.mark.parametrize(
+        "request_",
+        [
+            LIST,
+            {"from": [LIST, {"get": "{origin}/list/{vars.book_id}"}]},
+            {"page": "novel", "paginate": {"last": 2, "url": "{origin}/{vars.book_id}/{page}"}},
+        ],
+        ids=["the list", "every alternative", "a later page"],
+    )
+    def test_the_address_is_named_and_not_the_template(self, site, request_):
+        with pytest.raises(WrongAddress, match="may be the address of a chapter") as caught:
+            self.read(site, "https://e.test/c/1", request_)
+        assert caught.value.field == "vars.book_id"
+        assert isinstance(caught.value, CrawlError) and caught.value.__cause__ is not None
+
+    def test_the_address_of_the_novel_is_read(self, site):
+        site.pages["https://e.test/api/x"] = NOVEL_PAGE
+        assert len(self.read(site, "https://e.test/novel/x", self.LIST).chapters) == 3
+
+    def test_a_value_that_the_page_lacks_is_not_blamed_on_the_address(self, site):
+        request = {"get": "{origin}/api/{vars.key}"}
+        with pytest.raises(TemplateError, match="vars.key"):
+            self.read(site, "https://e.test/novel/x", request, key={"css": "#key"})
+
+    def test_an_alternative_that_failed_otherwise_keeps_its_reason(self, site):
+        request = {"from": [self.LIST, {"get": "{origin}/gone"}]}
+        with pytest.raises(FetchError, match="gone"):
+            self.read(site, "https://e.test/c/1", request)
