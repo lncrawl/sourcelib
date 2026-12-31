@@ -1,14 +1,10 @@
 """What a crawl produces.
 
-These live here rather than in the application because the interpreter cannot reach into it,
-and because more than one consumer will read them. They are shape-compatible with the
-crawler's own models so the adapter at the tier boundary is a constructor call rather than a
-translation.
+These live here rather than in the application because the interpreter cannot reach into it. The
+application uses them as they are, so a change to one is a change to what it reads.
 
-One difference is deliberate. ``authors`` is a list, because that is what ``all: true``
-naturally yields and what a site with two authors actually has. The crawler joins it into one
-comma-separated string today, so the adapter joins; when the crawler takes the list the
-difference disappears.
+``authors`` is a list, because that is what ``all: true`` naturally yields and what a site with two
+authors actually has.
 
 Extras matter as much as the declared fields. An ItemList may carry keys beyond those a stage
 names, and a chapter reaches its own URL through one, so anything extra is preserved rather
@@ -91,5 +87,5 @@ class Novel:
 
     @property
     def author(self) -> str:
-        """The authors as the crawler stores them today, so the adapter need not join."""
+        """The authors in one text, which is how the application stores them."""
         return ", ".join(a for a in self.authors if a)

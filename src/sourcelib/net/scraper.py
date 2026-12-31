@@ -6,8 +6,10 @@ layer underneath, and reimplementing any of them here would compete with state i
 
 from __future__ import annotations
 
+import codecs
 import inspect
 import os
+import re
 from collections.abc import Mapping
 from typing import Any
 from urllib.parse import urlencode
@@ -18,6 +20,7 @@ __all__ = [
     "BROWSER_MODES",
     "DEFAULT_APP_NAME",
     "ScraperFetcher",
+    "UndescribedFetcher",
     "config",
     "describe_failure",
     "requires_scraper",
@@ -31,6 +34,11 @@ BROWSER_MODES = ("auto", "headed", "headless")
 
 #: What the app calls itself, and so what a definition is tried and recorded under.
 DEFAULT_APP_NAME = "lncrawl"
+
+#: The encoding a page names in its markup, and how far down one is looked for. The standard asks for
+#: it in the first 1024 bytes, and real pages put a comment above it.
+_META_CHARSET = re.compile(rb"<meta[^>]+charset\s*=\s*[\"']?\s*([\w\-:.+]+)", re.IGNORECASE)
+_META_WITHIN = 4096
 
 
 def requires_scraper() -> Any:
@@ -153,6 +161,8 @@ def _form_body(form: Mapping[str, Any], encoding: str | None) -> Any:
 class ScraperFetcher:
     """Adapts `scraper.Scraper` to the protocol the fetch engine expects."""
 
+    _render_options: Mapping[str, Any] = {}
+
     def __init__(self, session: Any = None, origin: str = "", rate_limit: float = 0.0) -> None:
         if session is None:
             scraper = requires_scraper()
@@ -197,6 +207,7 @@ class ScraperFetcher:
             options["data"] = data
 
         response = self.session.fetch(method.upper(), url, **options)
+        encoding = encoding or self._declared_encoding(response)
         if encoding:
             # A site serving a legacy encoding usually declares none, or declares it wrongly.
             response.encoding = encoding
@@ -209,7 +220,7 @@ class ScraperFetcher:
 
     def render(self, url: str, *, wait_for: str | None = None) -> Fetched:
         """Far slower than an HTTP fetch, so a spec should set `render` only where it must."""
-        page = self.session.render(url, wait_for=wait_for)
+        page = self.session.render(url, wait_for=wait_for, **self._render_options)
         # Where the browser ended, since a link on the page is relative to that. Without the
         # fragment, which a script adds and an address built from this one would carry along.
         landed = str(getattr(page, "url", "") or url)
@@ -217,6 +228,10 @@ class ScraperFetcher:
             landed = landed.partition("#")[0]
         status = int(getattr(page, "status", 0) or 200)
         return Fetched(url=landed, text=str(page), headers={}, status=status)
+
+    def _declared_encoding(self, response: Any) -> str | None:
+        """An encoding to use where the caller names none. A spec names it if it has to."""
+        return None
 
     def close(self) -> None:
         closer = getattr(self.session, "close", None)
@@ -228,3 +243,23 @@ class ScraperFetcher:
 
     def __exit__(self, *exc: Any) -> None:
         self.close()
+
+
+class UndescribedFetcher(ScraperFetcher):
+    """For a site without a spec, so nothing says its encoding or what a rendered page is good for."""
+
+    #: Opening the page in a browser is a guess here, so it gets less time than a spec does.
+    _render_options = {"timeout": 45.0}
+
+    def _declared_encoding(self, response: Any) -> str | None:
+        """What the page itself declares, where the header of the response does not say."""
+        header = next((v for k, v in response.headers.items() if k.lower() == "content-type"), "")
+        found = _META_CHARSET.search(response.content[:_META_WITHIN])
+        if "charset=" in str(header).lower() or not found:
+            return None
+        name = found[1].decode("ascii")
+        try:
+            codecs.lookup(name)
+        except LookupError:
+            return None
+        return name

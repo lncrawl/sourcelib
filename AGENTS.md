@@ -30,9 +30,8 @@ work in its area.**
 ## The one hard rule
 
 **Never `import lncrawl`.** CI asserts it ([tests/test_decoupling.py](tests/test_decoupling.py)), and
-that single rule is what makes replacing the crawler's core a deletion rather than a rewrite. The
-consequence is that the models, the crawler protocol and the transform registry all live here, and
-the crawler keeps its own copies plus a thin adapter for as long as its legacy tier survives.
+the consequence is that the models, the crawler protocol and the transform registry all live here. The
+crawler has no copies of its own: it uses these models as they are, so changing one changes the app.
 
 `scraper` ([lncrawl-scraper](https://pypi.org/project/lncrawl-scraper/)) is the only sibling
 dependency, and it is an **extra**: validating, resolving and transforming need no HTTP stack, so
@@ -81,7 +80,7 @@ module to `RANKS` there or its test fails.
 | 2    | `items.py`      | Row reading, volume assignment, sorting                            |
 | 2    | `repository.py` | A definitions checkout: the folders, the registry, a host's pace   |
 | 3    | `net/`          | `protocol` (the Fetcher seam), `client` (every request and its later pages), `wrappers`, `scraper` |
-| 4    | `engine/`       | `crawl` (per-crawl state), `stages/` one per stage, `interpreter`, `hooks`, `vars`, `report` |
+| 4    | `engine/`       | `crawl` (per-crawl state), `stages/` one per stage, `interpreter`, `hooks`, `vars`, `report`, and `guess` for a site without a spec |
 | 5    | `tools/`        | `trial`, `draft` (a spec from a link), `explain`, `fixtures`, and `render` for the readable forms |
 | 6    | `cli/`          | The click groups                                                    |
 

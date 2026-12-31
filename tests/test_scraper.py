@@ -9,6 +9,7 @@ import pytest
 from sourcelib.net.protocol import FetchError
 from sourcelib.net.scraper import (
     ScraperFetcher,
+    UndescribedFetcher,
     _form_body,
     _requested_mode,
     config,
@@ -19,9 +20,10 @@ from sourcelib.net.scraper import (
 
 
 class FakeResponse:
-    def __init__(self, url, text, headers=None, status_code=200):
+    def __init__(self, url, text, headers=None, status_code=200, content=b""):
         self.url = url
         self.text = text
+        self.content = content
         self.headers = headers or {}
         self.status_code = status_code
         self.encoding = "utf-8"
@@ -103,6 +105,53 @@ class TestRender:
     def test_it_works_without_a_wait_selector(self, session):
         ScraperFetcher(session).render("https://e/app")
         assert session.rendered == [("https://e/app", None)]
+
+
+class TestASiteWithoutASpec:
+    """Nothing says its encoding, so a page in GBK that names it in its markup was unreadable."""
+
+    @staticmethod
+    def encoding(markup, content_type="text/html", undescribed=True):
+        response = FakeResponse("https://e/x", "", {"Content-Type": content_type}, content=markup)
+
+        class Session:
+            def fetch(self, method, url):
+                return response
+
+        fetcher = UndescribedFetcher if undescribed else ScraperFetcher
+        fetcher(Session()).fetch("GET", "https://e/x")
+        return response.encoding
+
+    def test_the_encoding_is_the_one_the_page_names(self):
+        assert self.encoding(b"<meta charset='gbk'>") == "gbk"
+        old = b'<meta http-equiv="Content-Type" content="text/html; charset=euc-kr">'
+        assert self.encoding(old) == "euc-kr"
+
+    @pytest.mark.parametrize(
+        ("markup", "content_type"),
+        [
+            (b"<meta charset='gbk'>", "text/html; charset=utf-8"),
+            (b"<meta charset='no-such-thing'>", "text/html"),
+            (b"<p>nothing</p>", "text/html"),
+        ],
+        ids=["the header says", "unknown", "none"],
+    )
+    def test_otherwise_it_is_left_alone(self, markup, content_type):
+        assert self.encoding(markup, content_type) == "utf-8"
+
+    def test_a_spec_is_read_as_before(self):
+        assert self.encoding(b"<meta charset='gbk'>", undescribed=False) == "utf-8"
+
+    def test_a_browser_gets_less_time(self):
+        given = []
+
+        class Session:
+            def render(self, url, wait_for=None, timeout=None):
+                given.append(timeout)
+                return ""
+
+        UndescribedFetcher(Session()).render("https://e/app")
+        assert given == [45]
 
 
 class Page(str):
