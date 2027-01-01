@@ -1,66 +1,27 @@
 ---
 name: releasing
-description: Cut a release — the bump/release/publish chain, what a version bump obliges downstream, the changelog format the workflow lifts verbatim, and the fixture consequence in the definitions repo. Use when releasing, changing CI workflows, or when a definitions repo needs a fix from here.
+description: Release lncrawl-sourcelib to PyPI. Use for a version bump, its workflows, or when lncrawl/sources needs a fix from here.
 ---
 
-# Releasing
+# Releasing sourcelib
 
-Three workflows, run in order from the Actions tab. Read them rather than trusting this list:
-`.github/workflows/{bump,release,publish}.yml`.
+1. `uv run poe lint` and `uv run poe test`.
+2. **Patch or minor?** Installed apps get patch releases, so one never removes or changes what they import
+   (`tests/test_compatibility.py`).
+3. **Does a spec now produce something else?** Then say so in the changelog, and see below.
+4. Write the section in `CHANGELOG.md`. It becomes the release notes as it is, so **never wrap a line**. Add the `compare` link at
+   the bottom.
+5. Run **Bump Version** in the Actions tab. It commits, pushes the tag and starts **Release**, and that starts **Publish**.
 
-| Workflow         | Does                                                                    |
-| ---------------- | ----------------------------------------------------------------------- |
-| **Bump Version** | Writes the new version, commits, pushes the `v*` tag, then triggers Release |
-| **Release**      | Cuts the GitHub release from the tag, with the changelog section as notes |
-| **Publish**      | Builds and uploads to PyPI by trusted publishing, no stored token        |
+PyPI can answer 404 for a minute after the upload. Look for `200 OK` in the log before you call it a failure, and install with
+`--no-cache`.
 
-`CI` runs on push and holds lint, tests and the assertion that nothing imports the crawler.
+`spec:` is the version of the format, not of the package (`extend-the-format` skill).
 
-## Before bumping
+## Afterwards, in `lncrawl/sources`
 
-- `uv run poe lint` and `uv run poe test` clean.
-- The changelog section for the new version is written.
-- **Decide between a patch and a minor version.** Apps that are already installed get patch releases, so one
-  never removes or changes what they import. `tests/test_compatibility.py` lists that.
-- **Decide whether this release changes what a spec produces.** That is the question that matters
-  most, and it is answered in the next section.
+Its lock file holds the version that runs the checks. So for it to use this release:
 
-## The changelog is lifted verbatim
-
-The release workflow copies a version's section into the release notes, and the renderer on the other
-side turns a single newline into a line break.
-
-- **Never hard-wrap.** One line per paragraph and per bullet, or the note arrives as a ragged column
-  with its indentation showing.
-- An entry is a bold lead sentence plus the shortest *why* that would stop someone undoing it. Not the
-  investigation that produced it.
-- Keep the reference-style link definitions at the bottom in step, including a `compare` link for the
-  new version.
-
-## A release that changes output has a downstream cost
-
-The definitions repository ([lncrawl/sources](https://github.com/lncrawl/sources)) records fixtures of
-real pages and replays them in CI, with the version of this package in its `uv.lock`. So any change to
-extraction, transformation or parsing **invalidates every recording made before it**, and there is no
-way to have one fixture that satisfies both versions.
-
-Say so in the changelog entry. Then the sequence there is:
-
-1. Release here.
-2. In the definitions repo: `uv lock --upgrade-package lncrawl-sourcelib`, then `uv sync`. Its lockfile
-   pins the old version, so a plain `uv sync` will keep reinstalling it and the mismatch looks like a
-   broken fixture.
-3. `uv run sourcelib spec schema -o schema/source.v1.json`. It changes the file only when the format did.
-4. Re-record the affected fixtures and run `poe all`.
-
-## PyPI takes a moment
-
-The JSON API is cached, so a freshly published version can 404 for a minute while the upload has
-already succeeded. Check the publish log for `200 OK` before concluding anything failed, and use
-`--no-cache` when installing to bypass uv's index cache.
-
-## Versioning
-
-`spec:` versions the format and is independent of the package version. A package release does not
-change the grammar; only a breaking change to the format bumps `spec:`. Read the
-`extend-the-format` skill before touching either.
+1. `uv lock --upgrade-package lncrawl-sourcelib`, then `uv sync`. A plain `uv sync` puts the old one back.
+2. `uv run sourcelib spec schema -o schema/source.v1.json`.
+3. If specs produce something else now, record the fixtures again, and run `poe all`.
